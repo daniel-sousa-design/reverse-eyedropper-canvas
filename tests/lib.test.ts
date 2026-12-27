@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { colorName, hexToRgb, hsvToRgb, normalizeHex, rgbToHex, rgbToHsv, rgbToLab } from '../src/lib/color'
 import { coverage, signatureOf, similarity } from '../src/lib/match'
 import { archIn, openCard, clampCamera, clampView, fit, gridStep, inside, limitsFor, overlaps, resize, toWorld, zoomAt } from '../src/lib/geometry'
-import { pickMixed, wordsFrom } from '../src/lib/search'
+import { fileOf, pickMixed, wordsFrom } from '../src/lib/search'
 import { articQuery, channelSlug, flickrPage, hasAll, readable, widerPreview, wikiWords } from '../src/lib/sources'
 import { flickrSearch, readPasted } from '../src/lib/paste'
 import type { Item } from '../src/lib/types'
@@ -199,4 +199,10 @@ describe('Flickr', () => {
     expect(widerPreview(t, 1000)).toContain('/960px-')
     expect(widerPreview(t, 700)).toBe(t)
   })
+})
+
+it('tells pictures apart by their address', () => {
+  const t = 'https://thumb.wikimedia.org/x/500px-A.jpg'
+  expect(fileOf(`${t}?utm_source=a`)).toBe(fileOf(`${t}?utm_source=b`))
+  expect(fileOf('https://a.supabase.co/images?archive=one')).not.toBe(fileOf('https://a.supabase.co/images?archive=two'))
 })

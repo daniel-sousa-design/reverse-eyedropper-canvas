@@ -45,6 +45,7 @@ export function Bar(p: Props) {
   const root = useRef<HTMLDivElement>(null)
   const [hsv, setHsv] = useState<HSV>(() => rgbToHsv(hexToRgb(state.hex)))
   const [draft, setDraft] = useState(state.hex.slice(1))
+  const [tag, setTag] = useState('')
   const [word, setWord] = useState('')
   const [channel, setChannel] = useState('')
   const [channelError, setChannelError] = useState('')
@@ -126,6 +127,13 @@ export function Bar(p: Props) {
   const toggleChip = (c: string) => {
     p.onChange({ chips: state.chips.includes(c) ? state.chips.filter((x) => x !== c) : [...state.chips, c] })
     p.onSettle()
+  }
+  const addTag = () => {
+    const t = tag.trim().slice(0, 40)
+    setTag('')
+    const same = (x: string) => x.toLowerCase() === t.toLowerCase()
+    if (!/[\p{L}\p{N}]/u.test(t) || state.chips.some(same)) return
+    toggleChip(CHIPS.find(same) ?? t)
   }
   const addWord = () => {
     const w = word.trim().slice(0, 40)
@@ -264,6 +272,18 @@ export function Bar(p: Props) {
                   {c}
                 </button>
               ))}
+              {state.chips.filter((c) => !CHIPS.includes(c)).map((c) => (
+                <button key={c} className="chip on" title="Remove" onClick={() => toggleChip(c)}>
+                  {c} <X size={11} />
+                </button>
+              ))}
+            </div>
+            <div className="add">
+              <input
+                value={tag} placeholder="Add your own tag" aria-label="Add your own tag"
+                onChange={(e) => setTag(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addTag()}
+              />
+              <button className="icon" aria-label="Add tag" onClick={addTag}><Plus size={14} /></button>
             </div>
           </section>
           <section aria-labelledby="keywords">
@@ -296,7 +316,7 @@ export function Bar(p: Props) {
             )}
             <div className="add">
               <input
-                value={word} placeholder="Add a word, like burger" aria-label="Add a keyword"
+                value={word} placeholder="Add a required word" aria-label="Add a keyword"
                 onChange={(e) => setWord(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addWord()}
               />
               <button className="icon" aria-label="Add keyword" onClick={addWord}><Plus size={14} /></button>

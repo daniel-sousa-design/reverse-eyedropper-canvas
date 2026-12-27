@@ -34,7 +34,7 @@ export type Item = {
 
 export type PickerState = {
   hex: string
-  /** Tags. An image needs to fit any one of them. */
+  /** Tags, ready-made or written by the person. An image needs to fit any one of them. */
   chips: string[]
   /** Keywords. An image needs to fit all of them. */
   words: string[]

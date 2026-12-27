@@ -13,7 +13,7 @@ The idea comes from **[Reverse Eyedropper](https://jakeweber.net/reverse-eyedrop
 1. Choose a color in the bar at the bottom. The color square opens a picker for the exact shade. Six images appear as cards above the bar.
 2. Drag a card onto the canvas to place it. Press Esc to let go.
 3. Click a card to see it large. Scroll to zoom, and drag to move around. **More like this one** keeps it and replaces the other five.
-4. Open **Filters** to choose sources and narrow the search. Images fit *any* of the tags you turn on, such as *packaging* or *poster*. They must have *all* of your keywords, such as *burger*.
+4. Open **Filters** to choose sources and narrow the search. Images fit *any* of the tags you turn on, such as *packaging* or *poster*, and you can write your own tags too. They must have *all* of your keywords, such as *burger*.
 
 Flickr's own search is paid, so the app shows the openly licensed Flickr photos on Wikimedia Commons. Pinterest and Google Images don't allow their results inside other apps. The links in Filters open Flickr, Pinterest or Google with a search for your color, tags and keywords. Paste a pin link or an image address onto the canvas to add it.
 

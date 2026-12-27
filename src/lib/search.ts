@@ -1,5 +1,5 @@
 import { signatureOf, coverage, similarity, type Signature } from './match'
-import { SEARCH } from './sources'
+import { CHIPS, SEARCH } from './sources'
 import type { Found, PickerState, SourceId } from './types'
 
 export type Match = Found & { cover: number }
@@ -65,6 +65,9 @@ export function pickMixed<T extends { source: SourceId; score: number }>(list: T
   return out
 }
 
+/** Commons adds notes after the ? of an address. Elsewhere that part can say which picture it is. */
+export const fileOf = (thumb: string) => (/^https:\/\/[a-z]+\.wikimedia\.org\//.test(thumb) ? thumb.split('?')[0] : thumb)
+
 const STOP = new Set('the and for with from untitled image file photo picture its into over under this that'.split(' '))
 export function wordsFrom(title: string): string[] {
   return [...new Set(title.toLowerCase().match(/\p{L}{4,}/gu) ?? [])].filter((w) => !STOP.has(w)).slice(0, 2)
@@ -102,7 +105,7 @@ export async function findImages(o: SearchOptions): Promise<{ matches: Match[]; 
       if (skip.has(p.found.id) || p.found.id === like?.id) continue
       if (!sources.includes(p.found.source) || !terms.some((t) => p.terms.has(tagged(t)))) continue
       // Flickr and Wikipedia can both offer the same file.
-      const file = p.found.thumb.split('?')[0]
+      const file = fileOf(p.found.thumb)
       if (shown.has(file)) continue
       shown.add(file)
       const cover = coverage(p.sig, picker.hex)
@@ -129,9 +132,12 @@ export async function findImages(o: SearchOptions): Promise<{ matches: Match[]; 
     const key = [source, tagged(term), source === 'arena' ? picker.channels.join() : picker.hex].join('|')
     if (errors.has(source) || spent.has(key)) return
     const page = (pages.get(key) ?? 0) + 1
+    // A tag someone wrote has to be in each of its results, just like a keyword.
+    const own = chosen.includes(term) && !CHIPS.includes(term)
+    const query = own ? { term: '', must: [...must, term] } : { term, must }
     let found: Found[]
     try {
-      found = await SEARCH[source]({ hex: picker.hex, term, must, channels: picker.channels, page, signal: limit })
+      found = await SEARCH[source]({ hex: picker.hex, ...query, channels: picker.channels, page, signal: limit })
       pages.set(key, page)
     } catch {
       if (!o.signal.aborted && !limit.aborted) errors.add(source)
@@ -152,14 +158,18 @@ export async function findImages(o: SearchOptions): Promise<{ matches: Match[]; 
       }),
     )
     // A page of Are.na without the keyword doesn't mean the next one has none.
-    if (!fresh && !(source === 'arena' && must.length)) spent.add(key)
+    if (!fresh && !(source === 'arena' && query.must.length)) spent.add(key)
   }
 
-  // Look further into each source until most of every picture has the color.
-  for (let round = 0; round < ROUNDS && !limit.aborted; round++) {
-    await Promise.all(sources.flatMap((source) => terms.map((term) => look(source, term))))
-    if (good(rank())) break
-  }
+  // Look further until most of every picture has the color. Each source goes at its own pace.
+  await Promise.all(
+    sources.map(async (source) => {
+      for (let round = 0; round < ROUNDS && !limit.aborted; round++) {
+        await Promise.all(terms.map((term) => look(source, term)))
+        if (good(rank())) break
+      }
+    }),
+  )
   if (o.signal.aborted) throw new DOMException('Replaced by a newer search', 'AbortError')
   return { matches: rank(), errors: [...errors] }
 }
