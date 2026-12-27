@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Grip, House, Minus, Plus } from 'lucide-react'
 import { Canvas } from './Canvas'
 import { Bar, type Open } from './Bar'
+import { Minimap } from './Minimap'
 import { Results, fitIn } from './Results'
-import { fit, slotsIn, toWorld, zoomAt } from '../lib/geometry'
+import { clampCamera, fit, inside, limitsFor, slotsIn, toWorld, zoomAt } from '../lib/geometry'
 import { PIN_SIZE, readPasted } from '../lib/paste'
 import { findImages, type Match } from '../lib/search'
 import { SOURCES, availableSources, sourceName } from '../lib/sources'
@@ -23,7 +24,12 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
   const [picker, setPicker] = useState(project.picker)
   const [selected, setSelected] = useState(new Set<string>())
   const [view, setView] = useState({ w: innerWidth, h: innerHeight })
-  const [camera, setCamera] = useState<Camera>(() => loadCamera(project.id) ?? fit(project.items, innerWidth, innerHeight))
+  const [limits] = useState(() => limitsFor(project.items))
+  const [aim, setAim] = useState<Camera>(() => loadCamera(project.id) ?? fit(project.items, innerWidth, innerHeight))
+  const camera = useMemo(() => clampCamera(aim, limits, view), [aim, limits, view])
+  const setCamera = useCallback((next: Camera | ((c: Camera) => Camera)) => {
+    setAim((c) => clampCamera(typeof next === 'function' ? next(clampCamera(c, limits, view)) : next, limits, view))
+  }, [limits, view])
   const [saved, setSaved] = useState<'saved' | 'saving' | 'failed'>('saved')
 
   // Undo and redo cover everything on the canvas.
@@ -103,6 +109,7 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
   const [open, setOpen] = useState<Open>(null)
   const [dock, setDock] = useState(48)
   const slots = useMemo(() => slotsIn({ x: 14, y: TOP, w: view.w - 28, h: Math.max(240, view.h - TOP - dock - 34) }), [view, dock])
+  const narrow = view.w < 780
   const [grid, setGrid] = useState(loadGrid)
   useEffect(() => saveGrid(grid), [grid])
 
@@ -169,7 +176,7 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
         slotsNow.forEach((m) => m && before.add(m.id))
         const count = slotsNow.filter(Boolean).length
         const silent = errors.map(sourceName).join(' and ')
-        if (count <= (keep ? 1 : 0)) toast(silent ? `${silent} didn’t answer. Try again in a minute.` : 'Nothing close to this color. Try other words or sources.')
+        if (count <= (keep ? 1 : 0)) toast(silent ? `${silent} didn’t answer. Try again in a minute.` : picker.words.length ? 'Nothing in this color has every keyword. Try removing one or changing the color.' : 'Nothing close to this color. Try other tags or sources.')
         else if (silent && count < 6) toast(`${silent} didn’t answer, so there are fewer images.`)
       } catch (e) {
         if ((e as Error).name !== 'AbortError') {
@@ -224,7 +231,7 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
       id: crypto.randomUUID(), foundId: m.id, kind: 'image', x: p.x - w / camera.z / 2, y: p.y - h / camera.z / 2, w: w / camera.z, h: h / camera.z,
       title: m.title, credit: m.credit, pageUrl: m.pageUrl, thumb: m.thumb, full: m.full, source: m.source, hex: picker.hex,
     }
-    commit([...items, item])
+    commit([...items, ...inside([item], limits)])
     setSelected(new Set([item.id]))
     setMatches((l) => l.map((x) => (x?.id === m.id ? null : x)))
     setCarry(null)
@@ -241,7 +248,7 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
           const item = { id: crypto.randomUUID(), kind: 'image', x: p.x - w / 2, y: p.y - h / 2, w, h, credit: '', pageUrl: link.url, thumb: link.url, full: link.url, source: 'link', ...more } as Item
           queueMicrotask(() => {
             if (now.current.some((i) => i.id === item.id)) return
-            commit([...now.current, item])
+            commit([...now.current, ...inside([item], limits)])
             setSelected(new Set([item.id]))
           })
           return c
@@ -256,7 +263,7 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
       img.onerror = () => toast('That link isn’t an image. Copy the image address instead.')
       img.src = link.url
     },
-    [commit, toast],
+    [commit, limits, setCamera, toast],
   )
   useEffect(() => {
     const paste = (e: ClipboardEvent) => {
@@ -294,7 +301,7 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
     if (cmd && key === 'a') return run(() => setSelected(new Set(items.map((i) => i.id))))
     if (cmd && key === 'd')
       return run(() => {
-        const copies = items.filter((i) => selected.has(i.id)).map((i) => ({ ...i, id: crypto.randomUUID(), x: i.x + 24, y: i.y + 24 }))
+        const copies = inside(items.filter((i) => selected.has(i.id)).map((i) => ({ ...i, id: crypto.randomUUID(), x: i.x + 24, y: i.y + 24 })), limits)
         if (!copies.length) return
         commit([...items, ...copies])
         setSelected(new Set(copies.map((i) => i.id)))
@@ -307,7 +314,10 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
       const n = e.shiftKey ? 10 : 1
       const dx = e.key === 'ArrowLeft' ? -n : e.key === 'ArrowRight' ? n : 0
       const dy = e.key === 'ArrowUp' ? -n : e.key === 'ArrowDown' ? n : 0
-      return run(() => commit(items.map((i) => (selected.has(i.id) ? { ...i, x: i.x + dx, y: i.y + dy } : i))))
+      return run(() => {
+        const moved = new Map(inside(items.filter((i) => selected.has(i.id)).map((i) => ({ ...i, x: i.x + dx, y: i.y + dy })), limits).map((i) => [i.id, i]))
+        commit(items.map((i) => moved.get(i.id) ?? i))
+      })
     }
   }
   const keyRef = useRef(onKey)
@@ -330,7 +340,7 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
       }}
     >
       <Canvas
-        items={items} selected={selected} camera={camera} carrying={!!carry} grid={grid} veiled={!carry && matches.some(Boolean)}
+        items={items} selected={selected} camera={camera} limits={limits} carrying={!!carry} grid={grid} veiled={!carry && matches.some(Boolean)}
         onCamera={setCamera} onSelect={setSelected} onCommit={commit} onPlace={place} onTap={() => setOpen(null)} onDelete={remove} onPinHeight={setPinHeight}
         onLike={(i) => search({ ...i, id: i.foundId ?? i.id, source: i.source as SourceId })}
       >
@@ -359,6 +369,14 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
           </div>
         )}
       </Canvas>
+
+      {/* On a narrow screen the map sits above the bar and leaves while images or a panel need the room. */}
+      {!(narrow && (open || busy || matches.some(Boolean))) && (
+        <Minimap
+          items={items} camera={camera} view={view} limits={limits} bottom={narrow ? dock + 24 : 14}
+          onMove={(x, y) => setCamera((c) => ({ ...c, x: view.w / 2 - x * c.z, y: view.h / 2 - y * c.z }))}
+        />
+      )}
 
       <div className="panel top left">
         <button className="icon" title="All projects" aria-label="All projects" onClick={() => save().then(onHome)}><House size={15} /></button>

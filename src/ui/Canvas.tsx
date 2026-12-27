@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as PE, type ReactNode } from 'react'
 import { ArrowUpRight, Sparkles, Trash2 } from 'lucide-react'
-import { bounds, gridStep, overlaps, resize, toWorld, zoomAt, type Corner } from '../lib/geometry'
+import { bounds, gridStep, inside, overlaps, resize, toWorld, zoomAt, type Corner } from '../lib/geometry'
 import { sourceName } from '../lib/sources'
 import { PIN_SIZE, pinFrame } from '../lib/paste'
-import type { Camera, Item } from '../lib/types'
+import type { Camera, Item, Rect } from '../lib/types'
 
 type Props = {
   items: Item[]
   selected: Set<string>
   camera: Camera
+  /** The edges of the canvas. */
+  limits: Rect
   carrying: boolean
   grid: boolean
   /** Fades the canvas a little while images are on offer in front of it. */
@@ -66,7 +68,7 @@ function Pin({ item, onHeight }: { item: Item; onHeight: (id: string, h: number)
 }
 
 export function Canvas(p: Props) {
-  const { items, camera, selected, carrying, onCamera } = p
+  const { items, camera, limits, selected, carrying, onCamera } = p
   const root = useRef<HTMLDivElement>(null)
   const [draft, setDraft] = useState<Item[] | null>(null)
   const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
@@ -217,7 +219,9 @@ export function Canvas(p: Props) {
     gesture(
       e,
       (dx, dy) => {
-        next = items.map((i) => (ids.has(i.id) ? { ...i, x: i.x + dx / camera.z, y: i.y + dy / camera.z } : i))
+        const moved = inside(items.filter((i) => ids.has(i.id)).map((i) => ({ ...i, x: i.x + dx / camera.z, y: i.y + dy / camera.z })), limits)
+        const byId = new Map(moved.map((i) => [i.id, i]))
+        next = items.map((i) => byId.get(i.id) ?? i)
         setDraft(next)
       },
       (moved) => {
@@ -236,7 +240,7 @@ export function Canvas(p: Props) {
     gesture(
       e,
       (dx, dy) => {
-        const sized = new Map(resize(chosen, corner, dx / camera.z, dy / camera.z).map((i) => [i.id, i]))
+        const sized = new Map(resize(chosen, corner, dx / camera.z, dy / camera.z, limits).map((i) => [i.id, i]))
         next = items.map((i) => sized.get(i.id) ?? i)
         setDraft(next)
       },
@@ -249,6 +253,15 @@ export function Canvas(p: Props) {
 
   const chosen = shown.filter((i) => selected.has(i.id))
   const box = bounds(chosen)
+  // Only the part of the canvas that is on screen gets drawn.
+  const sheet = { left: Math.max(0, limits.x * camera.z + camera.x), top: Math.max(0, limits.y * camera.z + camera.y) }
+  const step = gridStep(camera.z)
+  const sheetStyle = {
+    ...sheet,
+    right: `max(0px, calc(100% - ${(limits.x + limits.w) * camera.z + camera.x}px))`,
+    bottom: `max(0px, calc(100% - ${(limits.y + limits.h) * camera.z + camera.y}px))`,
+    ...(p.grid ? { backgroundSize: `${step}px ${step}px`, backgroundPosition: `${camera.x - sheet.left}px ${camera.y - sheet.top}px` } : {}),
+  }
   const only = chosen.length === 1 ? chosen[0] : null
   const toolbarTop = box ? box.y * camera.z + camera.y - 46 : 0
 
@@ -273,10 +286,8 @@ export function Canvas(p: Props) {
         }
       }}
     >
-      <div
-        className={`surface ${p.grid ? 'dots' : ''}`} onPointerDown={onBackground}
-        style={p.grid ? { backgroundSize: `${gridStep(camera.z)}px ${gridStep(camera.z)}px`, backgroundPosition: `${camera.x}px ${camera.y}px` } : undefined}
-      >
+      <div className="surface" onPointerDown={onBackground}>
+        <div className={`sheet ${p.grid ? 'dots' : ''}`} style={sheetStyle} />
         <div className="world" style={{ transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.z})` }}>
           {shown.map((i) => (
             <div key={i.id} className={`item ${i.kind}`} style={{ left: i.x, top: i.y, width: i.w, height: i.h }} onPointerDown={(e) => onItem(e, i)}>

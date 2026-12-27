@@ -2,7 +2,8 @@ import { IMAGES_FUNCTION } from '../../config'
 import { colorName, hexToRgb, rgbToHsl } from '../color'
 import type { Found, SourceId } from '../types'
 
-export type Query = { hex: string; term: string; channels: string[]; page: number; signal: AbortSignal }
+/** `term` is one tag. `must` holds the keywords that every result needs. */
+export type Query = { hex: string; term: string; must: string[]; channels: string[]; page: number; signal: AbortSignal }
 
 export const SOURCES: { id: SourceId; name: string; needsKey?: boolean }[] = [
   { id: 'arena', name: 'Are.na' },
@@ -36,6 +37,23 @@ const text = (html: string) => new DOMParser().parseFromString(html, 'text/html'
 export const readable = (title: string | null) =>
   !title || /\.(png|jpe?g|gif|webp|avif)\b/i.test(title) || /^\S{26,}$/.test(title) || /^\S*\d{4,}\S*$/.test(title) ? 'Untitled' : title
 
+/** Search engines read signs such as - and quotes as commands. */
+const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+
+/** Whether a text has every keyword as whole words, singular or plural. */
+export function hasAll(text: string, must: string[]) {
+  const words = new Set(plain(text).split(' ').flatMap((w) => [w, w.replace(/s$/, ''), w.replace(/es$/, '')]))
+  return must.every((m) => plain(m).split(' ').every((w) => words.has(w) || words.has(w.replace(/s$/, ''))))
+}
+
+/** What to ask Wikipedia and Commons, which look for all words by default. */
+export function wikiWords(hex: string, term: string, must: string[]) {
+  if (!must.length) return `${colorName(hex)} ${term}`.trim()
+  // One keyword has to be in the title, because long texts mention almost anything.
+  const words = must.flatMap((m) => plain(m).split(' ')).map((w) => (must.length === 1 ? `intitle:${w}` : w))
+  return [...(term && term !== 'image' ? [term] : []), ...words].join(' ')
+}
+
 async function json(url: string, signal: AbortSignal) {
   const res = await fetch(url, { signal })
   if (!res.ok) throw new Error(`${new URL(url).hostname} answered ${res.status}`)
@@ -53,16 +71,18 @@ function cachedJson(url: string, signal: AbortSignal) {
   return hit
 }
 
-async function arena({ term, channels, page, signal }: Query): Promise<Found[]> {
+async function arena({ term, must, channels, page, signal }: Query): Promise<Found[]> {
   const slugs = [...new Set([...channels, ...(CHANNELS[term] ?? (CHIPS.includes(term) || !term ? CHANNELS[''] : []))])]
   const lists = await Promise.allSettled(
     slugs.map(async (slug) => {
-      const base = `https://api.are.na/v3/channels/${encodeURIComponent(slug)}/contents?per=60`
+      const base = `https://api.are.na/v3/channels/${encodeURIComponent(slug)}/contents?per=${must.length ? 100 : 60}`
       const first = await cachedJson(`${base}&page=1`, signal)
       const n = ((page - 1) % (first.meta?.total_pages || 1)) + 1
       const data = n === 1 ? first : await cachedJson(`${base}&page=${n}`, signal)
       return (data.data as any[])
         .filter((b) => b.image?.small?.src && b.visibility !== 'private')
+        // Its search is paid, so keywords are looked for in what people wrote about each image.
+        .filter((b) => !must.length || hasAll([slug, b.title, b.description?.plain, b.source?.title, b.image.alt_text].filter(Boolean).join(' '), must))
         .map((b): Found => ({
           id: `arena:${b.id}`,
           source: 'arena',
@@ -80,8 +100,8 @@ async function arena({ term, channels, page, signal }: Query): Promise<Found[]> 
   return lists.flatMap((l) => (l.status === 'fulfilled' ? l.value : []))
 }
 
-async function wikipedia({ hex, term, page, signal }: Query): Promise<Found[]> {
-  const words = `${colorName(hex)} ${term}`.trim()
+async function wikipedia({ hex, term, must, page, signal }: Query): Promise<Found[]> {
+  const words = wikiWords(hex, term, must)
   const common = { action: 'query', format: 'json', origin: '*', generator: 'search' }
   const articles = new URLSearchParams({
     ...common, gsrsearch: words, gsrlimit: '30', gsroffset: String((page - 1) * 30),
@@ -120,22 +140,24 @@ async function wikipedia({ hex, term, page, signal }: Query): Promise<Found[]> {
 }
 
 /** The museum stores one main color per work, so it can filter by color itself. */
-export function articQuery(hex: string, term: string, page: number) {
+export function articQuery(hex: string, term: string, must: string[], page: number) {
   const { h, s, l } = rgbToHsl(hexToRgb(hex))
   const range = (field: string, gte: number, lte: number) => ({ range: { [`color.${field}`]: { gte: Math.round(gte), lte: Math.round(lte) } } })
-  const must: object[] = [{ term: { is_public_domain: true } }, range('l', Math.max(0, l - 18), Math.min(100, l + 18))]
-  if (s < 12 || l < 8 || l > 94) must.push(range('s', 0, 18))
+  const rules: object[] = [{ term: { is_public_domain: true } }, range('l', Math.max(0, l - 18), Math.min(100, l + 18))]
+  if (s < 12 || l < 8 || l > 94) rules.push(range('s', 0, 18))
   else {
-    must.push(range('s', Math.max(10, s - 40), 100))
+    rules.push(range('s', Math.max(10, s - 40), 100))
     const lo = h - 14
     const hi = h + 14
-    if (lo < 0) must.push({ bool: { should: [range('h', lo + 360, 360), range('h', 0, hi)] } })
-    else if (hi > 360) must.push({ bool: { should: [range('h', lo, 360), range('h', 0, hi - 360)] } })
-    else must.push(range('h', lo, hi))
+    if (lo < 0) rules.push({ bool: { should: [range('h', lo + 360, 360), range('h', 0, hi)] } })
+    else if (hi > 360) rules.push({ bool: { should: [range('h', lo, 360), range('h', 0, hi - 360)] } })
+    else rules.push(range('h', lo, hi))
   }
+  for (const word of must)
+    rules.push({ multi_match: { query: word, type: 'cross_fields', operator: 'and', fields: ['title', 'term_titles', 'subject_titles'] } })
   return {
     ...(term && term !== 'image' ? { q: term } : {}),
-    query: { bool: { must } },
+    query: { bool: { must: rules } },
     fields: 'id,title,artist_title,date_display,image_id,thumbnail',
     limit: 40,
     page,
@@ -145,8 +167,8 @@ export function articQuery(hex: string, term: string, page: number) {
 /** Some browsers get stopped at the museum's door. Then our function asks for them. */
 let viaFunction = false
 
-async function artic({ hex, term, page, signal }: Query): Promise<Found[]> {
-  const params = encodeURIComponent(JSON.stringify(articQuery(hex, term, page)))
+async function artic({ hex, term, must, page, signal }: Query): Promise<Found[]> {
+  const params = encodeURIComponent(JSON.stringify(articQuery(hex, term, must, page)))
   let data
   if (!viaFunction)
     try {
@@ -170,8 +192,9 @@ async function artic({ hex, term, page, signal }: Query): Promise<Found[]> {
     })
 }
 
-async function archive({ hex, term, page, signal }: Query): Promise<Found[]> {
-  const words = (term && term !== 'image' ? [term] : [colorName(hex)]).map((w) => `(${w.replace(/[^\p{L}\p{N} ]/gu, ' ')})`)
+async function archive({ hex, term, must, page, signal }: Query): Promise<Found[]> {
+  const words = (term && term !== 'image' ? [term] : must.length ? [] : [colorName(hex)]).map((w) => `(${plain(w)})`)
+  words.push(...must.map((m) => `(title:(${plain(m)}) OR subject:(${plain(m)}))`))
   const q = new URLSearchParams({ q: `${words.join(' AND ')} AND mediatype:image`, rows: '30', page: String(page), output: 'json', sort: 'downloads desc' })
   for (const f of ['identifier', 'title', 'creator']) q.append('fl[]', f)
   const data = await json(`https://archive.org/advancedsearch.php?${q}`, signal)
@@ -185,8 +208,8 @@ async function archive({ hex, term, page, signal }: Query): Promise<Found[]> {
   })
 }
 
-const keyed = (source: SourceId) => async ({ hex, term, page, signal }: Query): Promise<Found[]> => {
-  const q = new URLSearchParams({ source, hex, name: colorName(hex), term, page: String(page) })
+const keyed = (source: SourceId) => async ({ hex, term, must, page, signal }: Query): Promise<Found[]> => {
+  const q = new URLSearchParams({ source, hex, name: colorName(hex), term: [...must, term].join(' ').trim(), page: String(page) })
   return (await json(`${IMAGES_FUNCTION}?${q}`, signal)).images
 }
 

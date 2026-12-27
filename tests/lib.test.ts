@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { colorName, hexToRgb, hsvToRgb, normalizeHex, rgbToHex, rgbToHsv, rgbToLab } from '../src/lib/color'
 import { coverage, signatureOf, similarity } from '../src/lib/match'
-import { fit, gridStep, overlaps, resize, slotsIn, toWorld, zoomAt } from '../src/lib/geometry'
+import { clampCamera, fit, gridStep, inside, limitsFor, overlaps, resize, slotsIn, toWorld, zoomAt } from '../src/lib/geometry'
 import { pickMixed, wordsFrom } from '../src/lib/search'
-import { articQuery, channelSlug, readable } from '../src/lib/sources'
+import { articQuery, channelSlug, hasAll, readable, wikiWords } from '../src/lib/sources'
 import { readPasted } from '../src/lib/paste'
 import type { Item } from '../src/lib/types'
 
@@ -113,7 +113,49 @@ describe('links', () => {
     expect(readable('Munich 1972')).toBe('Munich 1972')
   })
   it('wraps red around the hue circle for the museum search', () => {
-    expect(JSON.stringify(articQuery('#E02020', 'poster', 1))).toContain('should')
-    expect(JSON.stringify(articQuery('#777777', '', 1))).not.toContain('color.h')
+    expect(JSON.stringify(articQuery('#E02020', 'poster', [], 1))).toContain('should')
+    expect(JSON.stringify(articQuery('#777777', '', [], 1))).not.toContain('color.h')
+  })
+})
+
+describe('keywords', () => {
+  it('needs every keyword, as whole words', () => {
+    expect(hasAll('Two Burgers on a neon sign', ['burger', 'neon'])).toBe(true)
+    expect(hasAll('Two Burgers on a plate', ['burger', 'neon'])).toBe(false)
+    expect(hasAll('Hamburg poster', ['burger'])).toBe(false)
+    expect(hasAll('Burger King box', ['burger king'])).toBe(true)
+    expect(hasAll('A burger box', ['burgers', 'boxes'])).toBe(false)
+  })
+  it('asks for a tag and all keywords together', () => {
+    expect(wikiWords('#F0862B', 'poster', ['burger'])).toBe('poster intitle:burger')
+    expect(wikiWords('#F0862B', '', ['Burger', '-neon'])).toBe('burger neon')
+    expect(wikiWords('#F0862B', 'poster', [])).toBe('orange poster')
+    expect(JSON.stringify(articQuery('#F0862B', 'poster', ['cat', 'fish'], 1)).match(/multi_match/g)).toHaveLength(2)
+  })
+})
+
+describe('canvas limits', () => {
+  const view = { w: 1440, h: 900 }
+  const far = { x: 9000, y: 0, w: 300, h: 300 }
+  it('covers images that were placed further out', () => {
+    expect(limitsFor([])).toEqual({ x: -4000, y: -4000, w: 8000, h: 8000 })
+    expect(overlaps(limitsFor([far]), far)).toBe(true)
+    expect(inside([far], limitsFor([far]))).toEqual([far])
+  })
+  it('keeps the camera on the canvas', () => {
+    const l = limitsFor([])
+    const c = { x: 700, y: 400, z: 1 }
+    expect(clampCamera(c, l, view)).toEqual(c)
+    expect(clampCamera({ x: 99999, y: -99999, z: 1 }, l, view)).toEqual({ x: 4080, y: 900 - 4080, z: 1 })
+    const out = clampCamera({ x: 0, y: 0, z: 0.001 }, l, view)
+    expect(out.z * l.w).toBeCloseTo(740)
+    expect([out.x, out.y]).toEqual([720, 450])
+  })
+  it('moves and resizes images only inside it', () => {
+    const l = limitsFor([])
+    const a = { id: 'a', x: 3900, y: 0, w: 200, h: 100 } as Item
+    const b = { id: 'b', x: 3600, y: 0, w: 200, h: 100 } as Item
+    expect(inside([a, b], l).map((i) => i.x)).toEqual([3800, 3500])
+    expect(resize([b], 'se', 5000, 0, l)[0]).toMatchObject({ x: 3600, w: 400, h: 200 })
   })
 })

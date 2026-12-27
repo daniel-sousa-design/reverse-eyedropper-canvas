@@ -29,18 +29,55 @@ export function fit(items: Rect[], w: number, h: number, pad = 90): Camera {
 export const overlaps = (a: Rect, b: Rect, gap = 0) =>
   a.x < b.x + b.w + gap && a.x + a.w + gap > b.x && a.y < b.y + b.h + gap && a.y + a.h + gap > b.y
 
+/** The canvas is a square of this size, in pixels at 100%. */
+export const CANVAS_SIZE = 8000
+/** Room left around the canvas on screen, so its edges can clear the bars. */
+const EDGE = 80
+
+/** The edges of a project's canvas. It is larger when images were already placed further out. */
+export function limitsFor(items: Rect[]): Rect {
+  const b = bounds(items)
+  const reach = b ? Math.max(-b.x, -b.y, b.x + b.w, b.y + b.h) + 200 : 0
+  const half = Math.ceil(Math.max(CANVAS_SIZE / 2, reach))
+  return { x: -half, y: -half, w: half * 2, h: half * 2 }
+}
+
+/** Keeps the canvas in view, and stops zooming out once all of it shows. */
+export function clampCamera(c: Camera, limits: Rect, view: { w: number; h: number }): Camera {
+  const z = Math.max(c.z, (Math.min(view.w, view.h) - EDGE * 2) / limits.w)
+  const axis = (at: number, start: number, size: number, room: number) => {
+    const low = room - EDGE - (start + size) * z
+    const high = EDGE - start * z
+    return z > c.z || low > high ? room / 2 - (start + size / 2) * z : Math.min(high, Math.max(low, at))
+  }
+  return { x: axis(c.x, limits.x, limits.w, view.w), y: axis(c.y, limits.y, limits.h, view.h), z }
+}
+
+/** Moves a group back inside the canvas, keeping its arrangement. */
+export function inside<T extends Rect>(items: T[], limits: Rect): T[] {
+  const b = bounds(items)
+  if (!b) return items
+  const shift = (at: number, size: number, start: number, room: number) => Math.max(start, Math.min(at, start + room - size)) - at
+  const dx = shift(b.x, b.w, limits.x, limits.w)
+  const dy = shift(b.y, b.h, limits.y, limits.h)
+  return dx || dy ? items.map((i) => ({ ...i, x: i.x + dx, y: i.y + dy })) : items
+}
+
 export type Corner = 'nw' | 'ne' | 'sw' | 'se'
 
 /** Scales a selection from one corner. Proportions always stay the same. */
-export function resize(items: Item[], corner: Corner, dx: number, dy: number): Item[] {
+export function resize(items: Item[], corner: Corner, dx: number, dy: number, limits?: Rect): Item[] {
   const b = bounds(items)!
   const right = corner.endsWith('e')
   const bottom = corner.startsWith('s')
   const kx = (b.w + (right ? dx : -dx)) / b.w
   const ky = (b.h + (bottom ? dy : -dy)) / b.h
-  const k = Math.max(24 / Math.min(b.w, b.h), Math.abs(kx - 1) > Math.abs(ky - 1) ? kx : ky)
   const ax = right ? b.x : b.x + b.w
   const ay = bottom ? b.y : b.y + b.h
+  const most = limits
+    ? Math.min((right ? limits.x + limits.w - ax : ax - limits.x) / b.w, (bottom ? limits.y + limits.h - ay : ay - limits.y) / b.h)
+    : Infinity
+  const k = Math.min(most, Math.max(24 / Math.min(b.w, b.h), Math.abs(kx - 1) > Math.abs(ky - 1) ? kx : ky))
   return items.map((i) => ({ ...i, x: ax + (i.x - ax) * k, y: ay + (i.y - ay) * k, w: i.w * k, h: i.h * k }))
 }
 

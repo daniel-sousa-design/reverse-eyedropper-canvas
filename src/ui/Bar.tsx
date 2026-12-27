@@ -128,10 +128,9 @@ export function Bar(p: Props) {
     p.onSettle()
   }
   const addWord = () => {
-    const w = word.trim().slice(0, 60)
+    const w = word.trim().slice(0, 40)
     setWord('')
-    if (!w || state.words.includes(w)) return
-    if (CHIPS.includes(w.toLowerCase())) return state.chips.includes(w.toLowerCase()) ? undefined : toggleChip(w.toLowerCase())
+    if (!/[\p{L}\p{N}]/u.test(w) || state.words.some((x) => x.toLowerCase() === w.toLowerCase())) return
     p.onChange({ words: [...state.words, w] })
     p.onSettle()
   }
@@ -245,11 +244,11 @@ export function Bar(p: Props) {
           </section>
           <section aria-labelledby="tags">
             <header>
-              <h2 id="tags">Tags</h2>
+              <h2 id="tags">Tags <small>Any of these</small></h2>
               <button
-                className="text" disabled={!terms.length}
+                className="text" disabled={!state.chips.length}
                 onClick={() => {
-                  p.onChange({ chips: [], words: [] })
+                  p.onChange({ chips: [] })
                   p.onSettle()
                 }}
               >
@@ -262,24 +261,42 @@ export function Bar(p: Props) {
                   {c}
                 </button>
               ))}
-              {state.words.map((w) => (
-                <button
-                  key={w} className="chip on" title="Remove"
-                  onClick={() => {
-                    p.onChange({ words: state.words.filter((x) => x !== w) })
-                    p.onSettle()
-                  }}
-                >
-                  {w} <X size={11} />
-                </button>
-              ))}
             </div>
+          </section>
+          <section aria-labelledby="keywords">
+            <header>
+              <h2 id="keywords">Keywords <small>Must have all of these</small></h2>
+              <button
+                className="text" disabled={!state.words.length}
+                onClick={() => {
+                  p.onChange({ words: [] })
+                  p.onSettle()
+                }}
+              >
+                Clear
+              </button>
+            </header>
+            {state.words.length > 0 && (
+              <div className="chips">
+                {state.words.map((w) => (
+                  <button
+                    key={w} className="chip on" title="Remove"
+                    onClick={() => {
+                      p.onChange({ words: state.words.filter((x) => x !== w) })
+                      p.onSettle()
+                    }}
+                  >
+                    {w} <X size={11} />
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="add">
               <input
-                value={word} placeholder="Add your own" aria-label="Add your own tag"
+                value={word} placeholder="Add a word, like burger" aria-label="Add a keyword"
                 onChange={(e) => setWord(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addWord()}
               />
-              <button className="icon" aria-label="Add tag" onClick={addWord}><Plus size={14} /></button>
+              <button className="icon" aria-label="Add keyword" onClick={addWord}><Plus size={14} /></button>
             </div>
           </section>
         </div>

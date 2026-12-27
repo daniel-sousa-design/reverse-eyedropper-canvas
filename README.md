@@ -1,6 +1,6 @@
 # Reverse Eyedropper Canvas
 
-Pick a color and get six images that match it, from Are.na, Wikipedia, museums and archives. Place the ones you like on an infinite canvas, and keep a canvas for each project.
+Pick a color and get six images that match it, from Are.na, Wikipedia, museums and archives. Place the ones you like on a large canvas, and keep a canvas for each project.
 
 **[Open the app](https://daniel-sousa-design.github.io/reverse-eyedropper-canvas/)**
 
@@ -13,14 +13,15 @@ The idea comes from **[Reverse Eyedropper](https://jakeweber.net/reverse-eyedrop
 1. Choose a color in the bar at the bottom. The color square opens a picker for the exact shade. Six images appear in the middle of the canvas.
 2. Click an image to pick it up, then click the canvas to place it. Press Esc to let go.
 3. Hover an image for **More like this one**, which keeps it and replaces the other five.
-4. Open **Filters** to choose sources, and to add tags such as *packaging* or *logotype*.
+4. Open **Filters** to choose sources and narrow the search. Images fit *any* of the tags you turn on, such as *packaging* or *poster*. They must have *all* of your keywords, such as *burger*.
 
-Pinterest and Google Images don't allow their results inside other apps. Their links in Filters open a search for your color and tags. Paste a pin link or an image address onto the canvas to add it.
+Pinterest and Google Images don't allow their results inside other apps. Their links in Filters open a search for your color, tags and keywords. Paste a pin link or an image address onto the canvas to add it.
 
 | Key | Action |
 | --- | --- |
 | Click and drag | Move around |
 | Scroll, or pinch | Zoom |
+| Drag the frame in the map, bottom left | Move across the whole canvas |
 | Shift 1 | Show everything |
 | Shift click, or Shift and drag | Select several |
 | Corner handles | Resize |
@@ -44,6 +45,10 @@ Projects hold links, positions and sizes, never copies of images. If an image is
 | Europeana, Openverse, Pexels | Free key. Each one shows up in the app once its key is saved |
 
 The keys are secrets of the `images` function in Supabase: `EUROPEANA_KEY`, `PEXELS_KEY`, `OPENVERSE_CLIENT_ID` and `OPENVERSE_CLIENT_SECRET`.
+
+## Canvas size
+
+Each canvas is a square of 8,000 by 8,000 pixels at 100% zoom, which is `CANVAS_SIZE` in `src/lib/geometry.ts`. A project that already has images further out gets a larger one, so nothing is lost.
 
 ## Branches
 
