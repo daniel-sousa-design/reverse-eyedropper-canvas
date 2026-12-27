@@ -25,8 +25,14 @@ export function readPasted(raw: string): Pasted {
   return { kind: 'image', url: url.href }
 }
 
-export const pinEmbed = (item: Item) =>
-  `https://assets.pinterest.com/ext/embed.html?id=${item.pageUrl.match(/\/pin\/(\d+)/)?.[1] ?? ''}`
+/**
+ * Pinterest's own pin widget, in a frame that can't touch the rest of the app.
+ * It reports its height, because every pin has a different one.
+ */
+export const pinFrame = (item: Item) => `<!doctype html><style>body{margin:0;overflow:hidden}#p{width:${PIN_SIZE.w}px}</style>
+<div id="p"><a data-pin-do="embedPin" data-pin-width="medium" href="https://www.pinterest.com/pin/${item.pageUrl.match(/\/pin\/(\d+)/)?.[1] ?? ''}/"></a></div>
+<script>new ResizeObserver(()=>parent.postMessage({pinHeight:document.getElementById('p').offsetHeight},'*')).observe(document.getElementById('p'))</script>
+<script async src="https://assets.pinterest.com/js/pinit.js"></script>`
 
 export const pinterestSearch = (words: string) => `https://www.pinterest.com/search/pins/?q=${encodeURIComponent(words)}`
 export const googleSearch = (words: string) => `https://www.google.com/search?udm=2&q=${encodeURIComponent(words)}`

@@ -142,15 +142,27 @@ export function articQuery(hex: string, term: string, page: number) {
   }
 }
 
+/** Some browsers get stopped at the museum's door. Then our function asks for them. */
+let viaFunction = false
+
 async function artic({ hex, term, page, signal }: Query): Promise<Found[]> {
   const params = encodeURIComponent(JSON.stringify(articQuery(hex, term, page)))
-  const data = await json(`https://api.artic.edu/api/v1/artworks/search?params=${params}`, signal)
+  let data
+  if (!viaFunction)
+    try {
+      data = await json(`https://api.artic.edu/api/v1/artworks/search?params=${params}`, signal)
+    } catch (e) {
+      if (signal.aborted) throw e
+      viaFunction = true
+    }
+  data ??= await json(`${IMAGES_FUNCTION}?artic=${params}`, signal)
   return (data.data as any[])
     .filter((d) => d.image_id)
     .map((d) => {
       const w = d.thumbnail?.width || 400
       const h = d.thumbnail?.height || 400
-      const iiif = (size: number) => `https://www.artic.edu/iiif/2/${d.image_id}/full/${size},/0/default.jpg`
+      const iiif = (size: number) =>
+        viaFunction ? `${IMAGES_FUNCTION}?iiif=${d.image_id}&size=${size}` : `https://www.artic.edu/iiif/2/${d.image_id}/full/${size},/0/default.jpg`
       return {
         id: `artic:${d.id}`, source: 'artic', title: d.title, credit: [d.artist_title, d.date_display].filter(Boolean).join(', '),
         pageUrl: `https://www.artic.edu/artworks/${d.id}`, thumb: iiif(400), full: iiif(843), w: 400, h: Math.round((400 * h) / w),

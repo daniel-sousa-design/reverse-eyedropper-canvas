@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent as PE, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as PE, type ReactNode } from 'react'
 import { ArrowUpRight, Sparkles, Trash2 } from 'lucide-react'
 import { bounds, overlaps, resize, toWorld, zoomAt, type Corner } from '../lib/geometry'
 import { sourceName } from '../lib/sources'
-import { pinEmbed } from '../lib/paste'
+import { PIN_SIZE, pinFrame } from '../lib/paste'
 import type { Camera, Item } from '../lib/types'
 
 type Props = {
@@ -16,6 +16,7 @@ type Props = {
   onPlace: (x: number, y: number) => void
   onLike: (i: Item) => void
   onDelete: () => void
+  onPinHeight: (id: string, h: number) => void
   children?: ReactNode
 }
 
@@ -35,6 +36,28 @@ function Picture({ item, zoom }: { item: Item; zoom: number }) {
   }, [wantsSharp, sharp, item.full])
   if (broken) return <div className="gone">This image is no longer at its source</div>
   return <img src={sharp ? item.full : item.thumb} alt={item.title} draggable={false} onError={() => setBroken(true)} />
+}
+
+function Pin({ item, onHeight }: { item: Item; onHeight: (id: string, h: number) => void }) {
+  const ref = useRef<HTMLIFrameElement>(null)
+  const { id, w, h } = item
+  useEffect(() => {
+    const hear = (e: MessageEvent) => {
+      if (e.source !== ref.current?.contentWindow) return
+      const height = Number(e.data?.pinHeight)
+      // Until the widget has loaded it is only as tall as an empty line.
+      if (height > 100 && height < 3000 && Math.abs((height * w) / PIN_SIZE.w - h) > 1) onHeight(id, (height * w) / PIN_SIZE.w)
+    }
+    addEventListener('message', hear)
+    return () => removeEventListener('message', hear)
+  }, [id, w, h, onHeight])
+  const doc = useMemo(() => pinFrame(item), [item.pageUrl])
+  return (
+    <iframe
+      ref={ref} srcDoc={doc} title={item.title} tabIndex={-1} scrolling="no" sandbox="allow-scripts"
+      style={{ height: (h * PIN_SIZE.w) / w, transform: `scale(${w / PIN_SIZE.w})` }}
+    />
+  )
 }
 
 export function Canvas(p: Props) {
@@ -249,10 +272,7 @@ export function Canvas(p: Props) {
           {shown.map((i) => (
             <div key={i.id} className={`item ${i.kind}`} style={{ left: i.x, top: i.y, width: i.w, height: i.h }} onPointerDown={(e) => onItem(e, i)}>
               {i.kind === 'pin' ? (
-                <iframe
-                  src={pinEmbed(i)} title={i.title} loading="lazy" tabIndex={-1} scrolling="no"
-                  style={{ transform: `scale(${i.w / 345})` }}
-                />
+                <Pin item={i} onHeight={p.onPinHeight} />
               ) : (
                 <Picture item={i} zoom={camera.z} />
               )}

@@ -34,7 +34,7 @@ small { font-size: 11px; color: var(--soft); }
 .item { position: absolute; }
 .item > img { display: block; width: 100%; height: 100%; }
 .item.pin { overflow: visible; }
-.item iframe { width: 345px; height: 520px; border: 0; transform-origin: 0 0; pointer-events: none; display: block; }
+.item iframe { width: 345px; border: 0; transform-origin: 0 0; pointer-events: none; display: block; }
 .gone { width: 100%; height: 100%; background: var(--field); color: var(--soft); display: grid; place-items: center; text-align: center; padding: 8px; overflow: hidden; }
 .caption { position: absolute; top: 100%; left: 0; transform-origin: 0 0; display: flex; flex-direction: column; }
 .caption a, .caption span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }

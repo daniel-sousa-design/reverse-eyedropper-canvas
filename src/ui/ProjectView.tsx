@@ -278,6 +278,9 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
     return () => removeEventListener('paste', paste)
   }, [addLink, toast])
 
+  // Not a change the person made, so it isn't an undo step.
+  const setPinHeight = useCallback((id: string, h: number) => setItems((l) => l.map((i) => (i.id === id ? { ...i, h } : i))), [])
+
   const remove = () => {
     if (!selected.size) return
     commit(items.filter((i) => !selected.has(i.id)))
@@ -337,7 +340,7 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
     >
       <Canvas
         items={items} selected={selected} camera={camera} carrying={!!carry}
-        onCamera={setCamera} onSelect={setSelected} onCommit={commit} onPlace={place} onDelete={remove}
+        onCamera={setCamera} onSelect={setSelected} onCommit={commit} onPlace={place} onDelete={remove} onPinHeight={setPinHeight}
         onLike={(i) => search({ ...i, id: i.foundId ?? i.id, source: i.source as SourceId })}
       >
         <Results

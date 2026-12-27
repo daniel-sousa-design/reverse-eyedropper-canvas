@@ -3,6 +3,8 @@
 //
 //   ?ready                       which keyed sources have a key
 //   ?archive=<identifier>        an archive.org preview image
+//   ?artic=<query>               a search at the Art Institute of Chicago
+//   ?iiif=<image id>&size=       one of its images
 //   ?source=&hex=&name=&term=&page=   a search in one keyed source
 
 const ORIGINS = [/^https:\/\/daniel-sousa-design\.github\.io$/, /^http:\/\/(localhost|127\.0\.0\.1):\d+$/]
@@ -12,6 +14,9 @@ const READY: Record<string, () => boolean> = {
   europeana: () => !!env('EUROPEANA_KEY'),
   openverse: () => !!env('OPENVERSE_CLIENT_ID') && !!env('OPENVERSE_CLIENT_SECRET'),
 }
+
+// The museum asks apps to say who they are.
+const MUSEUM = { 'AIC-User-Agent': 'Reverse Eyedropper Canvas (github.com/daniel-sousa-design/reverse-eyedropper-canvas)' }
 
 type Search = { hex: string; name: string; term: string; page: number }
 const first = (v: unknown) => String((Array.isArray(v) ? v[0] : v) ?? '')
@@ -76,11 +81,20 @@ Deno.serve(async (req: Request) => {
   const url = new URL(req.url)
   const p = url.searchParams
   const origin = req.headers.get('origin') ?? ''
-  const allowed = ORIGINS.some((o) => o.test(origin))
+  // A plain <img> sends no Origin, but it does say which site it's on.
+  const site = origin || (req.headers.get('referer') ?? '').split('/').slice(0, 3).join('/')
+  const allowed = ORIGINS.some((o) => o.test(site))
   const headers: Record<string, string> = { Vary: 'Origin', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type' }
-  if (allowed) headers['Access-Control-Allow-Origin'] = origin
+  if (allowed && origin) headers['Access-Control-Allow-Origin'] = origin
   const reply = (body: unknown, status = 200, maxAge = 0) =>
     Response.json(body, { status, headers: { ...headers, 'Cache-Control': maxAge ? `public, max-age=${maxAge}` : 'no-store' } })
+
+  const image = async (address: string, extra: Record<string, string> = {}) => {
+    const res = await fetch(address, { headers: extra, signal: AbortSignal.timeout(8000) })
+    const type = res.headers.get('content-type') ?? ''
+    if (!res.ok || !/^image\/(jpeg|png|gif|webp)/.test(type)) return reply({ error: 'No preview' }, 404)
+    return new Response(res.body, { headers: { ...headers, 'Content-Type': type, 'Cache-Control': 'public, max-age=604800' } })
+  }
 
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers })
   if (req.method !== 'GET') return reply({ error: 'Only GET is supported' }, 405)
@@ -92,10 +106,19 @@ Deno.serve(async (req: Request) => {
     const id = p.get('archive')
     if (id) {
       if (!/^[\w.@-]{1,120}$/.test(id)) return reply({ error: 'Bad identifier' }, 400)
-      const res = await fetch(`https://archive.org/services/img/${id}`, { signal: AbortSignal.timeout(8000) })
-      const type = res.headers.get('content-type') ?? ''
-      if (!res.ok || !/^image\/(jpeg|png|gif|webp)/.test(type)) return reply({ error: 'No preview' }, 404)
-      return new Response(res.body, { headers: { ...headers, 'Content-Type': type, 'Cache-Control': 'public, max-age=604800' } })
+      return image(`https://archive.org/services/img/${id}`)
+    }
+    const iiif = p.get('iiif')
+    if (iiif) {
+      if (!/^[0-9a-f-]{36}$/.test(iiif)) return reply({ error: 'Bad identifier' }, 400)
+      return image(`https://www.artic.edu/iiif/2/${iiif}/full/${p.get('size') === '843' ? 843 : 400},/0/default.jpg`, MUSEUM)
+    }
+    const artic = p.get('artic')
+    if (artic) {
+      if (artic.length > 1500) return reply({ error: 'Bad search' }, 400)
+      const q = JSON.parse(artic)
+      q.limit = Math.min(40, Number(q.limit) || 40)
+      return reply(await getJson(`https://api.artic.edu/api/v1/artworks/search?params=${encodeURIComponent(JSON.stringify(q))}`, MUSEUM), 200, 3600)
     }
 
     const source = p.get('source') ?? ''
