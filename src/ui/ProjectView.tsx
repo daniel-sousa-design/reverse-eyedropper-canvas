@@ -6,7 +6,7 @@ import { Bar, type Open } from './Bar'
 import { Minimap } from './Minimap'
 import { Results, fitIn } from './Results'
 import { Viewer } from './Viewer'
-import { archIn, clampCamera, fit, inside, limitsFor, toWorld, zoomAt } from '../lib/geometry'
+import { archIn, clampCamera, fit, freeSpot, inside, limitsFor, overlaps, toWorld, zoomAt } from '../lib/geometry'
 import { LINK_SIZE, PIN_SIZE, linkTitle, readPasted } from '../lib/paste'
 import { findImages, type Match } from '../lib/search'
 import { SOURCES, availableSources, sourceName } from '../lib/sources'
@@ -234,14 +234,28 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
     }
   }, [])
 
-  const place = (m: Match, x: number, y: number) => {
+  /** The visible part of the canvas above the bar, and the middle of it. */
+  const room = useRef({ x: 0, y: 0, w: 0, h: 0 })
+  room.current = { x: 12, y: TOP, w: view.w - 24, h: (places[0] && count ? Math.min(...places.map((p) => p.y)) : view.h - dock - 14) - TOP - 24 }
+  /** Puts something in the middle of the screen, or beside what is already there. */
+  const settleIn = useCallback((size: { w: number; h: number }, camera: Camera) => {
+    const r = room.current
+    const from = toWorld(camera, r.x, r.y)
+    const seen = { ...from, w: r.w / camera.z, h: r.h / camera.z }
+    const near = now.current.filter((i) => overlaps(i, seen))
+    // The gap leaves room for a caption.
+    return freeSpot({ x: seen.x + (seen.w - size.w) / 2, y: seen.y + (seen.h - size.h) / 2, ...size }, near, seen, 44 / camera.z)
+  }, [])
+
+  /** Without a point, it lands in the middle. */
+  const place = (m: Match, at?: { x: number; y: number }) => {
     const { camera } = latest.current
     const size = fitIn(m, PLACED, PLACED)
     const w = size.w / camera.z
     const h = size.h / camera.z
-    const p = toWorld(camera, x, y)
+    const p = at && toWorld(camera, at.x, at.y)
     const item: Item = {
-      id: crypto.randomUUID(), foundId: m.id, kind: 'image', x: p.x - w / 2, y: p.y - h / 2, w, h,
+      id: crypto.randomUUID(), foundId: m.id, kind: 'image', ...(p ? { x: p.x - w / 2, y: p.y - h / 2, w, h } : settleIn({ w, h }, camera)),
       title: m.title, credit: m.credit, pageUrl: m.pageUrl, thumb: m.thumb, full: m.full, source: m.source, hex: latest.current.picker.hex,
     }
     commit([...now.current, ...inside([item], limits)])
@@ -276,7 +290,7 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
       // Dropping it back where it was, or on a panel, changes nothing.
       const { clientX: x, clientY: y } = u
       const back = x > home.left && x < home.right && y > home.top && y < home.bottom
-      if (!back && !document.elementFromPoint(x, y)?.closest('.panel')) place(match, x, y)
+      if (!back && !document.elementFromPoint(x, y)?.closest('.panel')) place(match, { x, y })
     }
     addEventListener('pointermove', move)
     addEventListener('pointerup', up)
@@ -288,19 +302,19 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
     setMatches((l) => l.map((x) => (x?.id === m.id ? null : x)))
   }
 
-  /** Adds a link at this point of the screen. Returns what's wrong with it, if anything. */
+  /** Adds a link at this point of the screen, or in the middle without one. Returns what's wrong with it, if anything. */
   const addLink = useCallback(
-    (raw: string, at: { x: number; y: number }): string | null => {
+    (raw: string, at?: { x: number; y: number }): string | null => {
       const link = readPasted(raw)
       if (link.kind === 'nothing') return 'That isn’t a link this can add. Copy the full address, starting with https.'
       if (link.kind === 'short-pin') return 'Open that pin first, then copy its full address from the browser.'
       const { camera } = latest.current
       // Taken now, because the canvas may move while the image loads.
-      const p = toWorld(camera, at.x, at.y)
+      const p = at && toWorld(camera, at.x, at.y)
       const add = (size: { w: number; h: number }, more: Pick<Item, 'kind' | 'title'> & Partial<Item>) => {
         const w = size.w / camera.z
         const h = size.h / camera.z
-        const item: Item = { id: crypto.randomUUID(), x: p.x - w / 2, y: p.y - h / 2, w, h, credit: '', pageUrl: link.url, thumb: '', full: '', source: 'link', ...more }
+        const item: Item = { id: crypto.randomUUID(), ...(p ? { x: p.x - w / 2, y: p.y - h / 2, w, h } : settleIn({ w, h }, camera)), credit: '', pageUrl: link.url, thumb: '', full: '', source: 'link', ...more }
         commit([...now.current, ...inside([item], limits)])
         setSelected(new Set([item.id]))
       }
@@ -324,7 +338,7 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
       img.src = link.url
       return null
     },
-    [commit, limits],
+    [commit, limits, settleIn],
   )
   useEffect(() => {
     left.current = false
@@ -440,13 +454,14 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
         <Results
           places={places} matches={cards} hex={picker.hex} carrying={carry?.match.id} onGrab={grab}
           onOpen={(match, from) => !dragged.current && setViewing({ match, from })}
+          onLike={(m) => search(m, m)} onPlace={(m) => place(m)} onRemove={dismiss}
         />
         {!started && !items.length && <p className="hint">Pick a color below to see six images that match it.</p>}
         <Bar
           state={picker} available={available} busy={busy} showing={busy || matches.some(Boolean)} open={open} onOpen={setOpen}
           onChange={(c: Partial<PickerState>) => setPicker((s) => ({ ...s, ...c }))} onSettle={settle} onClear={clear} onHeight={setDock}
           onAddLink={(link) => {
-            const problem = addLink(link, { x: view.w / 2, y: (TOP + view.h - dock) / 2 })
+            const problem = addLink(link)
             if (!problem) setOpen(null)
             return problem
           }}
@@ -480,7 +495,7 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
           }}
           onPlace={() => {
             setViewing(null)
-            place(viewing.match, view.w / 2, view.h / 2)
+            place(viewing.match)
           }}
           onRemove={() => {
             setViewing(null)

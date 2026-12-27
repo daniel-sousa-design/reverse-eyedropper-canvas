@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { colorName, hexToRgb, hsvToRgb, normalizeHex, rgbToHex, rgbToHsv, rgbToLab } from '../src/lib/color'
 import { coverage, signatureOf, similarity } from '../src/lib/match'
-import { archIn, openCard, clampCamera, clampView, fit, gridStep, inside, limitsFor, overlaps, resize, toWorld, zoomAt } from '../src/lib/geometry'
+import { archIn, openCard, clampCamera, clampView, fit, freeSpot, gridStep, inside, limitsFor, overlaps, resize, toWorld, zoomAt } from '../src/lib/geometry'
 import { fileOf, pickMixed, wordsFrom } from '../src/lib/search'
 import { articQuery, channelSlug, flickrPage, hasAll, readable, widerPreview, wikiWords } from '../src/lib/sources'
 import { flickrSearch, linkTitle, readPasted } from '../src/lib/paste'
@@ -216,4 +216,14 @@ it('names a link by its address', () => {
 it('takes an address without https', () => {
   expect(readPasted('example.com/a.jpg')).toEqual({ kind: 'image', url: 'https://example.com/a.jpg' })
   expect(readPasted('and/or this').kind).toBe('nothing')
+})
+it('finds a free place beside what is there', () => {
+  const room = { x: 0, y: 0, w: 500, h: 300 }
+  const r = { x: 200, y: 100, w: 100, h: 100 }
+  expect(freeSpot(r, [], room, 20)).toEqual(r)
+  const next = freeSpot(r, [r], room, 20)
+  expect([next.x, next.y]).toEqual([80, 100])
+  // A full screen still never hides one image exactly behind another.
+  const full = [{ ...room }, r]
+  expect(freeSpot(r, full, room, 20)).toMatchObject({ x: 220, y: 120 })
 })

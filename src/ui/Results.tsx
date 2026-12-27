@@ -1,4 +1,5 @@
 import type { CSSProperties, PointerEvent as PE } from 'react'
+import { ArrowUpRight, Sparkles, SquarePlus, Trash2 } from 'lucide-react'
 import { sourceName } from '../lib/sources'
 import type { Match } from '../lib/search'
 import { openCard, type Place } from '../lib/geometry'
@@ -18,6 +19,9 @@ type Props = {
   carrying?: string
   onGrab: (m: Match, e: PE<HTMLElement>) => void
   onOpen: (m: Match, from: DOMRect) => void
+  onLike: (m: Match) => void
+  onPlace: (m: Match) => void
+  onRemove: (m: Match) => void
 }
 
 /** Leans a card towards the cursor. */
@@ -35,7 +39,7 @@ function settle(e: PE<HTMLElement>) {
   e.currentTarget.style.removeProperty('--y')
 }
 
-export function Results({ places, matches, hex, carrying, onGrab, onOpen }: Props) {
+export function Results({ places, matches, hex, carrying, onGrab, onOpen, onLike, onPlace, onRemove }: Props) {
   return (
     <div className={`arch ${carrying ? 'aside' : ''}`}>
       {places.map((p, i) => {
@@ -45,14 +49,24 @@ export function Results({ places, matches, hex, carrying, onGrab, onOpen }: Prop
         const whole = openCard(m, p.w)
         const label = `${m.title}, ${Math.round(m.cover * 100)}% match, ${sourceName(m.source)}`
         return (
-          <button
-            key={m.id} className={`card ${carrying === m.id ? 'lifted' : ''}`} title={label} aria-label={`Open ${label}`}
+          <div
+            key={m.id} className={`card ${carrying === m.id ? 'lifted' : ''}`}
             style={{ ...style, '--w': `${whole.w}px`, '--h': `${whole.h}px` } as CSSProperties}
-            onPointerDown={(e) => onGrab(m, e)} onPointerMove={lean} onPointerLeave={settle}
-            onClick={(e) => onOpen(m, e.currentTarget.firstElementChild!.getBoundingClientRect())}
+            onPointerMove={lean} onPointerLeave={settle}
           >
-            <img src={m.thumb} crossOrigin="anonymous" alt="" draggable={false} />
-          </button>
+            <button
+              className="face" title={label} aria-label={`Open ${label}`}
+              onPointerDown={(e) => onGrab(m, e)} onClick={(e) => onOpen(m, e.currentTarget.firstElementChild!.getBoundingClientRect())}
+            >
+              <img src={m.thumb} crossOrigin="anonymous" alt="" draggable={false} />
+            </button>
+            <div className="quick">
+              <button title="More like this one" aria-label="More like this one" onClick={() => onLike(m)}><Sparkles size={12} /></button>
+              <button title="Add to canvas" aria-label="Add to canvas" onClick={() => onPlace(m)}><SquarePlus size={13} /></button>
+              <a href={m.pageUrl} target="_blank" rel="noreferrer" title={`Open on ${sourceName(m.source)}`} aria-label={`Open on ${sourceName(m.source)}`}><ArrowUpRight size={13} /></a>
+              <button title="Remove from these results" aria-label="Remove from these results" onClick={() => onRemove(m)}><Trash2 size={12} /></button>
+            </div>
+          </div>
         )
       })}
     </div>

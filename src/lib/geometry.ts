@@ -63,6 +63,23 @@ export function inside<T extends Rect>(items: T[], limits: Rect): T[] {
   return dx || dy ? items.map((i) => ({ ...i, x: i.x + dx, y: i.y + dy })) : items
 }
 
+/** The nearest place around `r` that covers nothing and stays in `room`. With none left, a small step aside. */
+export function freeSpot(r: Rect, taken: Rect[], room: Rect, gap: number): Rect {
+  const far = (s: Rect) => Math.hypot(s.x - r.x, s.y - r.y)
+  const near = (s: Rect, t: Rect) => overlaps(s, { x: t.x - gap + 1, y: t.y - gap + 1, w: t.w + gap * 2 - 2, h: t.h + gap * 2 - 2 })
+  const xs = [r.x, ...taken.flatMap((t) => [t.x - r.w - gap, t.x + t.w + gap])]
+  const ys = [r.y, ...taken.flatMap((t) => [t.y, t.y - r.h - gap, t.y + t.h + gap])]
+  const free = xs
+    .flatMap((x) => ys.map((y) => ({ ...r, x, y })))
+    .filter((s) => s.x >= room.x && s.y >= room.y && s.x + s.w <= room.x + room.w && s.y + s.h <= room.y + room.h)
+    .sort((a, b) => far(a) - far(b))
+    .find((s) => !taken.some((t) => near(s, t)))
+  if (free) return free
+  let n = 0
+  while (taken.some((t) => Math.abs(t.x - r.x - n * gap) < 1 && Math.abs(t.y - r.y - n * gap) < 1)) n++
+  return { ...r, x: r.x + n * gap, y: r.y + n * gap }
+}
+
 export type Corner = 'nw' | 'ne' | 'sw' | 'se'
 
 /** Scales a selection from one corner. Proportions always stay the same. */
