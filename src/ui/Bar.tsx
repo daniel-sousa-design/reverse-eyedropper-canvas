@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent as PE } from 'react'
 import { ArrowUpRight, Check, Pipette, Plus, RefreshCw, SlidersHorizontal, X } from 'lucide-react'
 import { colorName, hexToRgb, hsvToRgb, inkOn, normalizeHex, rgbToHex, rgbToHsv, type HSV } from '../lib/color'
 import { CHIPS, SOURCES, channelSlug } from '../lib/sources'
-import { flickrSearch, googleSearch, pinterestSearch } from '../lib/paste'
+import { behanceSearch, flickrSearch, googleSearch, magazineSearches, pinterestSearch } from '../lib/paste'
 import type { PickerState, SourceId } from '../lib/types'
 
 export type Open = 'color' | 'filters' | null
@@ -251,6 +251,17 @@ export function Bar(p: Props) {
               <a href={googleSearch(phrase)} target="_blank" rel="noreferrer" title={`Search Google Images for “${phrase}”, then paste an image link here`}>
                 Google Images <ArrowUpRight size={12} />
               </a>
+              <a href={behanceSearch(state.hex, terms.join(' '))} target="_blank" rel="noreferrer" title="Search Behance for this exact color, then paste an image link here">
+                Behance <ArrowUpRight size={12} />
+              </a>
+            </div>
+            <div className="outside">
+              <span>Design magazines, in a new tab</span>
+              {magazineSearches(state.hex, state.chips, state.words).map((m) => (
+                <a key={m.name} href={m.url} target="_blank" rel="noreferrer" title={`Search ${m.name}, then paste an image link here`}>
+                  {m.name} <ArrowUpRight size={12} />
+                </a>
+              ))}
             </div>
           </section>
           <section aria-labelledby="tags">

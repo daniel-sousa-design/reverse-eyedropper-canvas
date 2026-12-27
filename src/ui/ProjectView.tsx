@@ -306,7 +306,7 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
         const s = fitIn({ w: img.naturalWidth, h: img.naturalHeight }, 280, 280)
         add(s.w, s.h, { title: decodeURIComponent(new URL(link.url).pathname.split('/').pop() || 'Image').slice(0, 80) })
       }
-      img.onerror = () => toast('That link isn’t an image. Copy the image address instead.')
+      img.onerror = () => toast('That link is a page, not an image. Right-click an image there and copy its address.')
       img.src = link.url
     },
     [commit, limits, setCamera, toast],
