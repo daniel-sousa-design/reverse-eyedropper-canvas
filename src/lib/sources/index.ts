@@ -34,7 +34,7 @@ const text = (html: string) => new DOMParser().parseFromString(html, 'text/html'
 
 /** Many uploads are named by a camera or an app, which says nothing. */
 export const readable = (title: string | null) =>
-  !title || /\.(png|jpe?g|gif|webp|avif)$/i.test(title) || /^\S*\d{4,}\S*$/.test(title) ? 'Untitled' : title
+  !title || /\.(png|jpe?g|gif|webp|avif)\b/i.test(title) || /^\S{26,}$/.test(title) || /^\S*\d{4,}\S*$/.test(title) ? 'Untitled' : title
 
 async function json(url: string, signal: AbortSignal) {
   const res = await fetch(url, { signal })

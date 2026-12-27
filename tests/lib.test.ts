@@ -40,6 +40,10 @@ describe('matching', () => {
     expect(coverage(picture(['#E87E25', 100]), '#F0862B')).toBeGreaterThan(0.9)
     for (const other of ['#2062D8', '#F7EFD8', '#7A4A24', '#E02020', '#FCFCFC']) expect(coverage(picture([other, 100]), '#F0862B')).toBeLessThan(0.1)
   })
+  it('does not take grey or beige for a pale pink', () => {
+    expect(coverage(picture(['#ECBCCD', 100]), '#E8B4C8')).toBeGreaterThan(0.9)
+    for (const other of ['#C8C8C8', '#DFC9A3', '#FFFFFF']) expect(coverage(picture([other, 100]), '#E8B4C8')).toBeLessThan(0.1)
+  })
   it('finds pictures with the same palette', () => {
     const a = picture(['#F0862B', 50], ['#152A5C', 50])
     expect(similarity(a, picture(['#F0862B', 40], ['#152A5C', 60]))).toBeGreaterThan(0.85)
@@ -106,7 +110,7 @@ describe('links', () => {
   })
   it('drops file names as titles', () => {
     expect(readable('367374512_24493212_n')).toBe('Untitled')
-    expect(readable('scan.jpg')).toBe('Untitled')
+    expect(readable('scan.jpg (1378×883)')).toBe('Untitled')
     expect(readable('Munich 1972')).toBe('Munich 1972')
   })
   it('wraps red around the hue circle for the museum search', () => {

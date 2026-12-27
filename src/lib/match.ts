@@ -28,10 +28,14 @@ export function signatureOf(rgba: ArrayLike<number>): Signature {
 /** Share of the picture, 0 to 1, that looks like the color. Near shades count partly. */
 export function coverage(sig: Signature, hex: string): number {
   const target = rgbToLab(hexToRgb(hex))
+  const chroma = Math.hypot(target[1], target[2])
   let sum = 0
   for (const p of sig.pixels) {
     const d = Math.hypot(p[0] - target[0], TINT * (p[1] - target[1]), TINT * (p[2] - target[2]))
-    sum += d <= FULL ? 1 : d >= NONE ? 0 : (NONE - d) / (NONE - FULL)
+    if (d >= NONE) continue
+    // Pale colors sit close to grey, so a tinted color also needs pixels with that same tint.
+    const tint = chroma < 0.03 ? 1 : (p[1] * target[1] + p[2] * target[2]) / chroma ** 2
+    sum += (d <= FULL ? 1 : (NONE - d) / (NONE - FULL)) * Math.min(1, Math.max(0, (tint - 0.3) / 0.4))
   }
   return sig.pixels.length ? sum / sig.pixels.length : 0
 }
