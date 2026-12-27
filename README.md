@@ -1,0 +1,55 @@
+# Reverse Eyedropper Canvas
+
+Pick a color and get six images that match it, from Are.na, Wikipedia, museums and archives. Place the ones you like on an infinite canvas, and keep a canvas for each project.
+
+**[Open the app](https://daniel-sousa-design.github.io/reverse-eyedropper-canvas/)**
+
+## Credit
+
+The idea comes from **[Reverse Eyedropper](https://jakeweber.net/reverse-eyedropper.html) by Jake Weber**, which pulls Wikipedia images out of colors. Read [the original post](https://substack.com/@readpolymathematics/note/c-413664232) and see [the original code](https://github.com/polymathematics/reverse-eyedropper). This project is a separate implementation, made for graphic design research.
+
+## How to use it
+
+1. Choose a color, or drag the picker and drop it anywhere. Six images appear around it.
+2. Click an image to pick it up, then click the canvas to place it. Press Esc to let go.
+3. Hover an image for **More like this one**, which keeps it and replaces the other five.
+4. Add words such as *packaging* or *logotype* to narrow the search, and choose which sources to use.
+
+Pinterest and Google Images don't allow their results inside other apps. Their links open a search for your color and words. Paste a pin link or an image address onto the canvas to add it.
+
+| Key | Action |
+| --- | --- |
+| Scroll, or hold Space and drag | Move around |
+| Ctrl or Cmd + scroll, or pinch | Zoom |
+| Shift 1 | Show everything |
+| Shift click, or drag a box | Select several |
+| Corner handles | Resize |
+| Delete | Delete |
+| Ctrl or Cmd + Z, Shift to redo | Undo |
+| Ctrl or Cmd + D | Duplicate |
+
+## How the matching works
+
+The app searches the sources with your words, then reads the pixels of each preview in your browser. An image scores by how much of it looks like your color. Shades that are close count partly, using the OKLab color space, where distance follows how different two colors look.
+
+## Where things are saved
+
+Projects hold links, positions and sizes, never copies of images. If an image is removed at its source, it disappears from the canvas too. Without an account, projects live in your browser. The owner of the site can sign in to keep theirs online.
+
+## Sources
+
+| Source | Key |
+| --- | --- |
+| Are.na public channels, Wikipedia and Wikimedia Commons, Art Institute of Chicago, Internet Archive | None |
+| Europeana, Openverse, Pexels | Free key. Each one shows up in the app once its key is saved |
+
+The keys are secrets of the `images` function in Supabase: `EUROPEANA_KEY`, `PEXELS_KEY`, `OPENVERSE_CLIENT_ID` and `OPENVERSE_CLIENT_SECRET`.
+
+## Run it yourself
+
+```
+npm install
+npm run dev
+```
+
+`npm test` runs the tests. To use your own Supabase project, apply `supabase/migrations`, deploy `supabase/functions/images`, and change the two values in `src/config.ts`. A signed-in user can only save online if their id is in `private.members`.

@@ -1,0 +1,43 @@
+import { distance, hexToRgb, rgbToLab, type Lab } from './color'
+
+/** What we keep about an image after reading its pixels once. */
+export type Signature = { pixels: Lab[]; histogram: Map<number, number> }
+
+const FULL = 0.07 // up to this distance a pixel counts completely
+const NONE = 0.19 // from this distance on it doesn't count at all
+
+const bin = ([l, a, b]: Lab) =>
+  Math.min(4, Math.floor(l * 5)) * 100 + Math.round((a + 0.4) / 0.08) * 10 + Math.round((b + 0.4) / 0.08)
+
+/** RGBA bytes to a signature. Transparent pixels are read as white paper. */
+export function signatureOf(rgba: ArrayLike<number>): Signature {
+  const pixels: Lab[] = []
+  const histogram = new Map<number, number>()
+  const count = rgba.length / 4
+  for (let i = 0; i < rgba.length; i += 4) {
+    const alpha = rgba[i + 3] / 255
+    const over = (c: number) => c * alpha + 255 * (1 - alpha)
+    const lab = rgbToLab([over(rgba[i]), over(rgba[i + 1]), over(rgba[i + 2])])
+    pixels.push(lab)
+    histogram.set(bin(lab), (histogram.get(bin(lab)) ?? 0) + 1 / count)
+  }
+  return { pixels, histogram }
+}
+
+/** Share of the picture, 0 to 1, that looks like the color. Near shades count partly. */
+export function coverage(sig: Signature, hex: string): number {
+  const target = rgbToLab(hexToRgb(hex))
+  let sum = 0
+  for (const p of sig.pixels) {
+    const d = distance(p, target)
+    sum += d <= FULL ? 1 : d >= NONE ? 0 : (NONE - d) / (NONE - FULL)
+  }
+  return sig.pixels.length ? sum / sig.pixels.length : 0
+}
+
+/** How much two pictures share the same palette, 0 to 1. */
+export function similarity(a: Signature, b: Signature): number {
+  let sum = 0
+  for (const [k, v] of a.histogram) sum += Math.min(v, b.histogram.get(k) ?? 0)
+  return sum
+}
