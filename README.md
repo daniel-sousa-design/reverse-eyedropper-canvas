@@ -43,6 +43,9 @@ Projects hold links, positions and sizes, never copies of images. If an image is
 | --- | --- |
 | Are.na public channels, Flickr photos on Wikimedia Commons, Wikipedia and Wikimedia Commons, Art Institute of Chicago, Internet Archive | None |
 | Europeana, Openverse, Pexels | Free key. Each one shows up in the app once its key is saved |
+| Brand New, as cards that only link to the picture | None |
+
+Brand New has no search for apps and its pictures can't be shown here. The `scan` function in Supabase reads its public lists and lead pictures one at a time, every 30 seconds, and keeps the link, the title and up to 32 color measurements for each, never the picture. It follows robots.txt, doesn't sign in, and stops for three days if the site refuses. To stop it for good, run `select cron.unschedule('scan')` in the Supabase SQL editor.
 
 The keys are secrets of the `images` function in Supabase: `EUROPEANA_KEY`, `PEXELS_KEY`, `OPENVERSE_CLIENT_ID` and `OPENVERSE_CLIENT_SECRET`.
 

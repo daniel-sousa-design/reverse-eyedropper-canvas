@@ -1,5 +1,6 @@
 import type { CSSProperties, PointerEvent as PE } from 'react'
 import { ArrowUpRight, Sparkles, SquarePlus, Trash2 } from 'lucide-react'
+import { Colors } from './LinkCard'
 import { sourceName } from '../lib/sources'
 import type { Match } from '../lib/search'
 import { openCard, type Place } from '../lib/geometry'
@@ -55,10 +56,18 @@ export function Results({ places, matches, hex, carrying, onGrab, onOpen, onLike
             onPointerMove={lean} onPointerLeave={settle}
           >
             <button
-              className="face" title={label} aria-label={`Open ${label}`}
+              className="face" title={m.thumb ? label : `${label}. Opens the picture in a new tab.`} aria-label={`Open ${label}`}
               onPointerDown={(e) => onGrab(m, e)} onClick={(e) => onOpen(m, e.currentTarget.firstElementChild!.getBoundingClientRect())}
             >
-              <img src={m.thumb} crossOrigin="anonymous" alt="" draggable={false} />
+              {m.thumb ? (
+                <img className="pic" src={m.thumb} crossOrigin="anonymous" alt="" draggable={false} />
+              ) : (
+                <span className="pic tile">
+                  <Colors list={m.colors} />
+                  <strong>{m.title}</strong>
+                  <small>{sourceName(m.source)} <ArrowUpRight size={11} /> <em>{Math.round(m.cover * 100)}%</em></small>
+                </span>
+              )}
             </button>
             <div className="quick">
               <button title="More like this one" aria-label="More like this one" onClick={() => onLike(m)}><Sparkles size={12} /></button>

@@ -1,4 +1,7 @@
-export type SourceId = 'arena' | 'flickr' | 'wikipedia' | 'artic' | 'archive' | 'openverse' | 'pexels' | 'europeana'
+export type SourceId = 'arena' | 'flickr' | 'wikipedia' | 'artic' | 'archive' | 'openverse' | 'pexels' | 'europeana' | 'brandnew'
+
+/** A color and how much of the picture it takes, 0 to 1. */
+export type Share = [hex: string, part: number]
 
 /** An image found in a source. Only links are kept, never copies of the image. */
 export type Found = {
@@ -11,6 +14,8 @@ export type Found = {
   full: string
   w: number
   h: number
+  /** The main colors, for a picture that can't be shown. Its card links to it instead, and `thumb` is empty. */
+  colors?: Share[]
 }
 
 export type Item = {
@@ -31,6 +36,8 @@ export type Item = {
   source: SourceId | 'pinterest' | 'link'
   /** The color that was being searched when this was placed. */
   hex?: string
+  /** The main colors of a picture that is only linked. */
+  colors?: Share[]
 }
 
 export type PickerState = {

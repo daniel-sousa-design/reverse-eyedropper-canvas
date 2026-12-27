@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as
 import { Grip, House, Minus, Plus } from 'lucide-react'
 import { Canvas } from './Canvas'
 import { AddLink } from './AddLink'
+import { LinkCard } from './LinkCard'
 import { Bar, type Open } from './Bar'
 import { Minimap } from './Minimap'
 import { Results, fitIn } from './Results'
@@ -255,8 +256,8 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
     const h = size.h / camera.z
     const p = at && toWorld(camera, at.x, at.y)
     const item: Item = {
-      id: crypto.randomUUID(), foundId: m.id, kind: 'image', ...(p ? { x: p.x - w / 2, y: p.y - h / 2, w, h } : settleIn({ w, h }, camera)),
-      title: m.title, credit: m.credit, pageUrl: m.pageUrl, thumb: m.thumb, full: m.full, source: m.source, hex: latest.current.picker.hex,
+      id: crypto.randomUUID(), foundId: m.id, kind: m.thumb ? 'image' : 'link', ...(p ? { x: p.x - w / 2, y: p.y - h / 2, w, h } : settleIn({ w, h }, camera)),
+      title: m.title, credit: m.credit, pageUrl: m.pageUrl, thumb: m.thumb, full: m.full, source: m.source, hex: latest.current.picker.hex, colors: m.colors,
     }
     commit([...now.current, ...inside([item], limits)])
     setSelected(new Set([item.id]))
@@ -453,7 +454,11 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
       >
         <Results
           places={places} matches={cards} hex={picker.hex} carrying={carry?.match.id} onGrab={grab}
-          onOpen={(match, from) => !dragged.current && setViewing({ match, from })}
+          onOpen={(match, from) => {
+            if (dragged.current) return
+            if (match.thumb) setViewing({ match, from })
+            else window.open(match.pageUrl, '_blank', 'noreferrer')
+          }}
           onLike={(m) => search(m, m)} onPlace={(m) => place(m)} onRemove={dismiss}
         />
         {!started && !items.length && <p className="hint">Pick a color below to see six images that match it.</p>}
@@ -482,7 +487,7 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
         )}
         {carry && (
           <div ref={ghost} className="ghost" style={{ width: carry.w, height: carry.h, transform: `translate(${pointer.current.x}px, ${pointer.current.y}px) translate(-50%, -50%)` }}>
-            <img src={carry.match.thumb} crossOrigin="anonymous" alt="" />
+            {carry.match.thumb ? <img src={carry.match.thumb} crossOrigin="anonymous" alt="" /> : <LinkCard {...carry.match} w={carry.w} h={carry.h} />}
           </div>
         )}
       </Canvas>

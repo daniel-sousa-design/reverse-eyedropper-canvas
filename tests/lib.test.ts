@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { colorName, hexToRgb, hsvToRgb, normalizeHex, rgbToHex, rgbToHsv, rgbToLab } from '../src/lib/color'
-import { coverage, signatureOf, similarity } from '../src/lib/match'
+import { colorName, hexToRgb, hsvToRgb, labToHex, normalizeHex, rgbToHex, rgbToHsv, rgbToLab } from '../src/lib/color'
+import { coverage, signatureFrom, signatureOf, similarity } from '../src/lib/match'
 import { archIn, openCard, clampCamera, clampView, fit, freeSpot, gridStep, inside, limitsFor, overlaps, resize, toWorld, zoomAt } from '../src/lib/geometry'
 import { fileOf, pickMixed, wordsFrom } from '../src/lib/search'
-import { articQuery, channelSlug, flickrPage, hasAll, readable, widerPreview, wikiWords } from '../src/lib/sources'
+import { articQuery, channelSlug, flickrPage, hasAll, mainColors, readable, widerPreview, wikiWords } from '../src/lib/sources'
 import { flickrSearch, linkTitle, readPasted } from '../src/lib/paste'
 import type { Item } from '../src/lib/types'
 
@@ -226,4 +226,20 @@ it('finds a free place beside what is there', () => {
   // A full screen still never hides one image exactly behind another.
   const full = [{ ...room }, r]
   expect(freeSpot(r, full, room, 20)).toMatchObject({ x: 220, y: 120 })
+})
+
+it('matches a picture from its measured colors alone', () => {
+  const orange = [...rgbToLab(hexToRgb('#F0862B')), 0.7]
+  const near = [...rgbToLab(hexToRgb('#F2882D')), 0.1]
+  const white = [...rgbToLab([255, 255, 255]), 0.2]
+  const sig = signatureFrom([...orange, ...white, ...near])
+  expect(coverage(sig, '#F0862B')).toBeCloseTo(0.8, 1)
+  expect(coverage(sig, '#152A5C')).toBeLessThan(0.05)
+  expect(mainColors([...orange, ...white, ...near])).toEqual([['#F0862B', 0.8], ['#FFFFFF', 0.2]])
+  for (const hex of ['#152A5C', '#00FF7F']) expect(labToHex(rgbToLab(hexToRgb(hex)))).toBe(hex)
+})
+it('keeps link cards to two of six when there is enough else', () => {
+  const list = [...Array(6)].flatMap(() => [{ source: 'brandnew' as const, score: 1 }, { source: 'arena' as const, score: 0.8 }])
+  expect(pickMixed(list, 6).filter((m) => m.source === 'brandnew')).toHaveLength(2)
+  expect(pickMixed(list.filter((m) => m.source === 'brandnew'), 6)).toHaveLength(6)
 })

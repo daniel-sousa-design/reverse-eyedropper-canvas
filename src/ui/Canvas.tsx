@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as
 import { ArrowUpRight, Sparkles, Trash2 } from 'lucide-react'
 import { bounds, gridStep, inside, overlaps, resize, toWorld, zoomAt, type Corner } from '../lib/geometry'
 import { sourceName } from '../lib/sources'
-import { LINK_SIZE, PIN_SIZE, linkSite, pinFrame } from '../lib/paste'
+import { PIN_SIZE, pinFrame } from '../lib/paste'
+import { LinkCard } from './LinkCard'
 import type { Camera, Item, Rect } from '../lib/types'
 
 type Props = {
@@ -64,16 +65,6 @@ function Pin({ item, onHeight }: { item: Item; onHeight: (id: string, h: number)
       ref={ref} srcDoc={doc} title={item.title} tabIndex={-1} scrolling="no" sandbox="allow-scripts"
       style={{ height: (h * PIN_SIZE.w) / w, transform: `scale(${w / PIN_SIZE.w})` }}
     />
-  )
-}
-
-/** Stands in for a picture that can only be seen on its own site. */
-function LinkCard({ item }: { item: Item }) {
-  return (
-    <div className="link-card" style={{ width: LINK_SIZE.w, height: (item.h * LINK_SIZE.w) / item.w, transform: `scale(${item.w / LINK_SIZE.w})` }}>
-      <strong>{item.title}</strong>
-      <span>{linkSite(item.pageUrl)} <ArrowUpRight size={13} /></span>
-    </div>
   )
 }
 
@@ -313,7 +304,7 @@ export function Canvas(p: Props) {
               {i.kind === 'pin' ? (
                 <Pin item={i} onHeight={p.onPinHeight} />
               ) : i.kind === 'link' ? (
-                <LinkCard item={i} />
+                <LinkCard {...i} />
               ) : (
                 <Picture item={i} zoom={camera.z} />
               )}

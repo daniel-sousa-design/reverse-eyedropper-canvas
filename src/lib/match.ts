@@ -25,6 +25,18 @@ export function signatureOf(rgba: ArrayLike<number>): Signature {
   return { pixels, histogram }
 }
 
+/** The same, from colors measured earlier: lightness, a, b and share, four numbers for each color. */
+export function signatureFrom(colors: number[]): Signature {
+  const pixels: Lab[] = []
+  const histogram = new Map<number, number>()
+  for (let i = 0; i + 3 < colors.length; i += 4) {
+    const lab: Lab = [colors[i], colors[i + 1], colors[i + 2]]
+    for (let n = Math.round(colors[i + 3] * 1024); n > 0; n--) pixels.push(lab)
+    histogram.set(bin(lab), (histogram.get(bin(lab)) ?? 0) + colors[i + 3])
+  }
+  return { pixels, histogram }
+}
+
 /** Share of the picture, 0 to 1, that looks like the color. Near shades count partly. */
 export function coverage(sig: Signature, hex: string): number {
   const target = rgbToLab(hexToRgb(hex))

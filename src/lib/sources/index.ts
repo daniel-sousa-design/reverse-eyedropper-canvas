@@ -1,6 +1,9 @@
 import { IMAGES_FUNCTION } from '../../config'
-import { colorName, hexToRgb, rgbToHsl } from '../color'
-import type { Found, SourceId } from '../types'
+import { colorName, distance, hexToRgb, labToHex, rgbToHsl, rgbToLab, type Lab } from '../color'
+import { signatureFrom, type Signature } from '../match'
+import { LINK_SIZE } from '../paste'
+import { supabase } from '../store'
+import type { Found, Share, SourceId } from '../types'
 
 /** `term` is one tag. `must` holds the keywords that every result needs. */
 export type Query = { hex: string; term: string; must: string[]; channels: string[]; page: number; signal: AbortSignal }
@@ -14,6 +17,7 @@ export const SOURCES: { id: SourceId; name: string; needsKey?: boolean }[] = [
   { id: 'openverse', name: 'Openverse', needsKey: true },
   { id: 'pexels', name: 'Pexels', needsKey: true },
   { id: 'archive', name: 'Internet Archive' },
+  { id: 'brandnew', name: 'Brand New' },
 ]
 export const sourceName = (id: string) =>
   ({ pinterest: 'Pinterest', link: 'Web link' })[id] ?? SOURCES.find((s) => s.id === id)?.name ?? id
@@ -238,8 +242,41 @@ const keyed = (source: SourceId) => async ({ hex, term, must, page, signal }: Qu
   return (await json(`${IMAGES_FUNCTION}?${q}`, signal)).images
 }
 
-export const SEARCH: Record<SourceId, (q: Query) => Promise<Found[]>> = {
-  arena, flickr, wikipedia, artic, archive,
+/** The largest shares first, with near repeats counted together. */
+export function mainColors(colors: number[], most = 5): Share[] {
+  const kept: { lab: Lab; part: number }[] = []
+  for (let i = 0; i + 3 < colors.length; i += 4) {
+    const lab: Lab = [colors[i], colors[i + 1], colors[i + 2]]
+    const same = kept.find((k) => distance(k.lab, lab) <= 0.08)
+    if (same) same.part += colors[i + 3]
+    else kept.push({ lab, part: colors[i + 3] })
+  }
+  return kept.sort((a, b) => b.part - a.part).filter((k) => k.part >= 0.01).slice(0, most).map((k) => [labToHex(k.lab), Math.round(k.part * 100) / 100])
+}
+
+/** How each ready-made tag shows up in titles and tags there. Its words are matched by how they begin. */
+const LINKED_WORDS: Record<string, string> = {
+  photograph: 'photo', illustration: 'illustrat', logotype: 'logo', packaging: 'packag', poster: 'poster', typography: 'typograph', editorial: 'editorial',
+}
+
+/** Brand New has no search for apps. A slow reader measured its public pictures ahead of time, and only their links are kept. */
+async function brandnew({ hex, term, must, page, signal }: Query): Promise<Measured[]> {
+  const [l, a, b] = rgbToLab(hexToRgb(hex))
+  const singular = (w: string) => (w.length > 3 ? w.replace(/s$/, '') : w)
+  const need = [...(LINKED_WORDS[term] ? [LINKED_WORDS[term]] : term && term !== 'image' ? plain(term).split(' ').map(singular) : []), ...must.flatMap((m) => plain(m).split(' ').map(singular))]
+  const { data, error } = await supabase.rpc('linked_matches', { l, a, b, need, skip: (page - 1) * 30 }).abortSignal(signal)
+  if (error) throw error
+  return (data as { id: number; site: SourceId; image_url: string; title: string; colors: number[] }[]).map((r) => ({
+    id: `${r.site}:${r.id}`, source: r.site, title: r.title, credit: '', pageUrl: https(r.image_url), thumb: '', full: '', ...LINK_SIZE,
+    colors: mainColors(r.colors), sig: signatureFrom(r.colors),
+  }))
+}
+
+/** A result that comes with its measurements, so there's no picture to read. */
+export type Measured = Found & { sig?: Signature }
+
+export const SEARCH: Record<SourceId, (q: Query) => Promise<Measured[]>> = {
+  arena, flickr, wikipedia, artic, archive, brandnew,
   openverse: keyed('openverse'), pexels: keyed('pexels'), europeana: keyed('europeana'),
 }
 

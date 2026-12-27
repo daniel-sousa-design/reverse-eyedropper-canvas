@@ -1,5 +1,5 @@
 import { signatureOf, coverage, similarity, type Signature } from './match'
-import { CHIPS, SEARCH } from './sources'
+import { CHIPS, SEARCH, type Measured } from './sources'
 import type { Found, PickerState, SourceId } from './types'
 
 export type Match = Found & { cover: number }
@@ -12,6 +12,7 @@ const failed = new Set<string>()
 const pages = new Map<string, number>()
 
 function readImage(found: Found, signal: AbortSignal): Promise<Signature> {
+  if (!found.thumb) return Promise.reject(new Error('there is no picture to read'))
   return new Promise((resolve, reject) => {
     const img = new Image()
     img.crossOrigin = 'anonymous'
@@ -49,6 +50,7 @@ function readImage(found: Found, signal: AbortSignal): Promise<Signature> {
 /**
  * Picks the best few while keeping the sources mixed: each image already
  * taken from a source makes the next one from it slightly less attractive.
+ * Cards that only link to a picture take two places at most, unless little else fits.
  */
 export function pickMixed<T extends { source: SourceId; score: number }>(list: T[], n: number): T[] {
   const left = [...list]
@@ -56,7 +58,7 @@ export function pickMixed<T extends { source: SourceId; score: number }>(list: T
   const used: Partial<Record<SourceId, number>> = {}
   while (out.length < n && left.length) {
     let best = 0
-    const value = (m: T) => m.score * (1 - 0.06 * (used[m.source] ?? 0)) * (m.source === 'archive' ? 0.85 : 1)
+    const value = (m: T) => m.score * (1 - 0.06 * (used[m.source] ?? 0)) * (m.source === 'archive' ? 0.85 : 1) * (m.source === 'brandnew' && (used[m.source] ?? 0) >= 2 ? 0.4 : 1)
     for (let i = 1; i < left.length; i++) if (value(left[i]) > value(left[best])) best = i
     const [m] = left.splice(best, 1)
     used[m.source] = (used[m.source] ?? 0) + 1
@@ -105,7 +107,7 @@ export async function findImages(o: SearchOptions): Promise<{ matches: Match[]; 
       if (skip.has(p.found.id) || p.found.id === like?.id) continue
       if (!sources.includes(p.found.source) || !terms.some((t) => p.terms.has(tagged(t)))) continue
       // Flickr and Wikipedia can both offer the same file.
-      const file = fileOf(p.found.thumb)
+      const file = fileOf(p.found.thumb) || p.found.id
       if (shown.has(file)) continue
       shown.add(file)
       const cover = coverage(p.sig, picker.hex)
@@ -135,7 +137,7 @@ export async function findImages(o: SearchOptions): Promise<{ matches: Match[]; 
     // A tag someone wrote has to be in each of its results, just like a keyword.
     const own = chosen.includes(term) && !CHIPS.includes(term)
     const query = own ? { term: '', must: [...must, term] } : { term, must }
-    let found: Found[]
+    let found: Measured[]
     try {
       found = await SEARCH[source]({ hex: picker.hex, ...query, channels: picker.channels, page, signal: limit })
       pages.set(key, page)
@@ -145,11 +147,11 @@ export async function findImages(o: SearchOptions): Promise<{ matches: Match[]; 
     }
     let fresh = 0
     await Promise.allSettled(
-      found.filter((f) => f.thumb && f.pageUrl && !failed.has(f.id)).map(async (f) => {
+      found.filter((f) => (f.thumb || f.sig) && f.pageUrl && !failed.has(f.id)).map(async ({ sig: measured, ...f }) => {
         const known = pool.get(f.id)
         if (known) return void known.terms.add(tagged(term))
         fresh++
-        const sig = await readImage(f, limit)
+        const sig = measured ?? (await readImage(f, limit))
         pool.set(f.id, { found: f, sig, terms: new Set([tagged(term)]) })
         if (o.onProgress && Date.now() - lastShown > 700) {
           lastShown = Date.now()
