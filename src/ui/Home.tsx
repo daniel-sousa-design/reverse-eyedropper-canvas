@@ -121,7 +121,7 @@ export function Home(p: Props) {
           <a href={ORIGINAL_URL} target="_blank" rel="noreferrer">Reverse Eyedropper</a> by Jake Weber.{' '}
           <a href={REPO_URL} target="_blank" rel="noreferrer">Code on GitHub</a>
         </p>
-        <p>Images belong to their owners and stay at their source. Uses Are.na, Wikipedia, the Art Institute of Chicago and the Internet Archive, none of which endorse it.</p>
+        <p>Images belong to their owners and stay at their source. Uses Are.na, Flickr photos on Wikimedia Commons, Wikipedia, the Art Institute of Chicago and the Internet Archive, none of which endorse it.</p>
       </footer>
     </main>
   )

@@ -1,50 +1,58 @@
-import { ArrowUpRight, Sparkles, X } from 'lucide-react'
+import type { CSSProperties, PointerEvent as PE } from 'react'
 import { sourceName } from '../lib/sources'
 import type { Match } from '../lib/search'
-import type { Rect } from '../lib/types'
+import type { Place } from '../lib/geometry'
 
-/** The largest size that fits the slot without changing proportions. */
+/** The largest size that fits a space without changing proportions. */
 export function fitIn(m: { w: number; h: number }, w: number, h: number) {
   const k = Math.min(w / (m.w || 1), h / (m.h || 1))
   return { w: (m.w || 1) * k, h: (m.h || 1) * k }
 }
-const CAPTION = 32
 
 type Props = {
-  slots: Rect[]
+  places: Place[]
+  /** The images on offer. An empty place is still being searched for. */
   matches: (Match | null)[]
-  busy: boolean
   hex: string
+  /** The image being dragged to the canvas. */
   carrying?: string
-  onPick: (m: Match, size: { w: number; h: number }, e: React.MouseEvent) => void
-  onLike: (m: Match) => void
-  onDismiss: (m: Match) => void
+  onGrab: (m: Match, e: PE<HTMLElement>) => void
+  onOpen: (m: Match, from: DOMRect) => void
 }
 
-export function Results({ slots, matches, busy, hex, carrying, onPick, onLike, onDismiss }: Props) {
+/** Leans a card towards the cursor, while its picture slides the other way. */
+function lean(e: PE<HTMLElement>) {
+  if (e.pointerType !== 'mouse') return
+  const el = e.currentTarget
+  const r = el.getBoundingClientRect()
+  const x = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width) * 2 - 1))
+  const y = Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height) * 2 - 1))
+  el.style.setProperty('--x', x.toFixed(3))
+  el.style.setProperty('--y', y.toFixed(3))
+}
+function settle(e: PE<HTMLElement>) {
+  e.currentTarget.style.removeProperty('--x')
+  e.currentTarget.style.removeProperty('--y')
+}
+
+export function Results({ places, matches, hex, carrying, onGrab, onOpen }: Props) {
   return (
-    <div className={`results ${carrying ? 'aside' : ''}`}>
-      {slots.map((s, i) => {
+    <div className={`arch ${carrying ? 'aside' : ''}`}>
+      {places.map((p, i) => {
         const m = matches[i]
-        const style = { left: s.x, top: s.y, width: s.w, height: s.h }
-        if (!m) return busy ? <div key={i} className="slot wait" style={style}><i style={{ background: hex }} /></div> : null
-        const size = fitIn(m, s.w, s.h - CAPTION)
+        const style = { left: p.x, top: p.y, width: p.w, height: p.h, rotate: `${p.turn}deg`, zIndex: i } as CSSProperties
+        if (!m) return <div key={i} className="card wait" style={{ ...style, '--tint': hex } as CSSProperties} />
+        const label = `${m.title}, ${Math.round(m.cover * 100)}% match, ${sourceName(m.source)}`
         return (
-          <figure key={m.id} className={`slot ${carrying === m.id ? 'lifted' : ''}`} style={{ ...style, animationDelay: `${i * 35}ms` }}>
-            <div className="shot" style={{ width: size.w, height: size.h }}>
-              <button className="pick" title="Pick up, then click the canvas to place it" aria-label={`Pick up ${m.title}`} onClick={(e) => onPick(m, size, e)}>
-                <img src={m.thumb} crossOrigin="anonymous" alt={m.title} draggable={false} />
-              </button>
-              <button className="corner" title="Remove" aria-label="Remove" onClick={() => onDismiss(m)}><X size={12} /></button>
-              <button className="like" onClick={() => onLike(m)}><Sparkles size={12} /> More like this one</button>
-            </div>
-            <figcaption style={{ width: Math.max(size.w, 130) }}>
-              <a href={m.pageUrl} target="_blank" rel="noreferrer" title={[m.title, m.credit].filter(Boolean).join('. ')}>
-                <span>{m.title}</span> <ArrowUpRight size={11} />
-              </a>
-              <small><i style={{ background: hex }} /><span>{Math.round(m.cover * 100)}% match, {sourceName(m.source)}</span></small>
-            </figcaption>
-          </figure>
+          <button
+            key={m.id} className={`card ${carrying === m.id ? 'lifted' : ''}`} style={style} title={label} aria-label={`Open ${label}`}
+            onPointerDown={(e) => onGrab(m, e)} onPointerMove={lean} onPointerLeave={settle}
+            onClick={(e) => onOpen(m, e.currentTarget.getBoundingClientRect())}
+          >
+            <span className="tilt">
+              <span className="crop"><img src={m.thumb} crossOrigin="anonymous" alt="" draggable={false} /></span>
+            </span>
+          </button>
         )
       })}
     </div>

@@ -11,16 +11,14 @@ type Props = {
   camera: Camera
   /** The edges of the canvas. */
   limits: Rect
+  /** An image is being dragged in from the results. */
   carrying: boolean
   grid: boolean
-  /** Fades the canvas a little while images are on offer in front of it. */
-  veiled: boolean
   /** A click on the empty canvas. */
   onTap: () => void
   onCamera: (update: (c: Camera) => Camera) => void
   onSelect: (ids: Set<string>) => void
   onCommit: (items: Item[]) => void
-  onPlace: (x: number, y: number) => void
   onLike: (i: Item) => void
   onDelete: () => void
   onPinHeight: (id: string, h: number) => void
@@ -186,7 +184,6 @@ export function Canvas(p: Props) {
     if (e.button === 1 || space) return pan(e)
     if (e.button !== 0) return
     const { clientX: x0, clientY: y0 } = e
-    if (carrying) return pan(e, () => p.onPlace(x0, y0))
     if (!e.shiftKey)
       return pan(e, () => {
         p.onSelect(new Set())
@@ -206,7 +203,7 @@ export function Canvas(p: Props) {
   }
 
   const onItem = (e: PE, item: Item) => {
-    if (e.button !== 0 || space || carrying) return
+    if (e.button !== 0 || space) return
     e.stopPropagation()
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
     const was = selected.has(item.id)
@@ -298,7 +295,7 @@ export function Canvas(p: Props) {
               )}
               {i.w * camera.z > 84 && (
                 <div className="caption" style={{ transform: `scale(${1 / camera.z})`, width: i.w * camera.z, marginTop: 6 / camera.z }}>
-                  <a href={i.pageUrl} target="_blank" rel="noreferrer" onPointerDown={(e) => !carrying && !space && e.stopPropagation()} title={`Open on ${sourceName(i.source)}`}>
+                  <a href={i.pageUrl} target="_blank" rel="noreferrer" onPointerDown={(e) => !space && e.stopPropagation()} title={`Open on ${sourceName(i.source)}`}>
                     {i.title}
                   </a>
                   <small>
@@ -313,7 +310,7 @@ export function Canvas(p: Props) {
         {chosen.map((i) => (
           <div key={i.id} className="outline" style={{ transform: `translate(${i.x * camera.z + camera.x}px, ${i.y * camera.z + camera.y}px)`, width: i.w * camera.z, height: i.h * camera.z }} />
         ))}
-        {box && !carrying && (
+        {box && (
           <div className="box" style={{ transform: `translate(${box.x * camera.z + camera.x}px, ${box.y * camera.z + camera.y}px)`, width: box.w * camera.z, height: box.h * camera.z }}>
             {(['nw', 'ne', 'sw', 'se'] as Corner[]).map((c) => (
               <span key={c} className={`handle ${c}`} onPointerDown={(e) => onHandle(e, c)} />
@@ -322,7 +319,7 @@ export function Canvas(p: Props) {
         )}
         {marquee && <div className="marquee" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }} />}
       </div>
-      {box && !draft && !marquee && !carrying && !panning && !p.veiled && (
+      {box && !draft && !marquee && !carrying && !panning && (
         <div
           className="panel actions"
           style={{ left: (box.x + box.w / 2) * camera.z + camera.x, top: toolbarTop > 62 ? toolbarTop : Math.min(innerHeight - 100, (box.y + box.h) * camera.z + camera.y + 46) }}
@@ -336,7 +333,6 @@ export function Canvas(p: Props) {
           <button className="icon" title="Delete" aria-label="Delete" onClick={p.onDelete}><Trash2 size={14} /></button>
         </div>
       )}
-      {p.veiled && <div className="veil" />}
       {p.children}
     </div>
   )

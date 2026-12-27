@@ -81,15 +81,40 @@ export function resize(items: Item[], corner: Corner, dx: number, dy: number, li
   return items.map((i) => ({ ...i, x: ax + (i.x - ax) * k, y: ay + (i.y - ay) * k, w: i.w * k, h: i.h * k }))
 }
 
-/** Six places in the middle of the free part of the screen: two rows of three, or three of two when it's narrow. */
-export function slotsIn(area: Rect, gap = 20): Rect[] {
-  const cols = area.w >= 560 ? 3 : 2
-  const rows = 6 / cols
-  const w = Math.min(280, (area.w - (cols - 1) * gap) / cols)
-  const h = Math.min(290, (area.h - (rows - 1) * gap) / rows)
-  const x = area.x + (area.w - cols * w - (cols - 1) * gap) / 2
-  const y = area.y + (area.h - rows * h - (rows - 1) * gap) / 2
-  return Array.from({ length: 6 }, (_, i) => ({ x: x + (i % cols) * (w + gap), y: y + Math.floor(i / cols) * (h + gap), w, h }))
+/** A card's place: its top left corner before turning, its size, and its turn in degrees. */
+export type Place = Rect & { turn: number }
+
+/**
+ * Up to six cards in an arch that stands on `floor`, across about 60% of the screen.
+ * On a narrow screen the arch uses all of the width and the cards overlap more.
+ */
+export function archIn(count: number, view: { w: number; h: number }, ceiling: number, floor: number): Place[] {
+  const TURN = 13
+  const lean = Math.sin((TURN * Math.PI) / 180)
+  const span = view.w < 780 ? view.w - 36 : view.w * 0.6
+  let w = Math.max((span / 6) * 1.18, Math.min(104, span * 0.28))
+  const drop = (width: number) => (((span - width) / 2 / lean) * (1 - Math.cos((TURN * Math.PI) / 180)) + (width / 2) * lean)
+  const h = Math.max(72, Math.min(w * 1.32, floor - ceiling - drop(w)))
+  w = h / 1.32
+  const radius = (span - w) / 2 / lean
+  const top = floor - drop(w) - h
+  return Array.from({ length: count }, (_, i) => {
+    const turn = ((i - (count - 1) / 2) / 2.5) * TURN
+    const angle = (turn * Math.PI) / 180
+    return { x: view.w / 2 + radius * Math.sin(angle) - w / 2, y: top + radius * (1 - Math.cos(angle)), w, h, turn }
+  })
+}
+
+/** Keeps an enlarged image on screen. `box` is where it sits at 100%, which is also the smallest it gets. */
+export function clampView(c: Camera, box: Rect, view: { w: number; h: number }): Camera {
+  if (c.z <= 1) return { x: 0, y: 0, z: 1 }
+  const axis = (at: number, start: number, size: number, room: number) => {
+    const low = Math.min(start, room - start - size)
+    const a = low - start * c.z
+    const b = room - low - (start + size) * c.z
+    return Math.min(Math.max(a, b), Math.max(Math.min(a, b), at))
+  }
+  return { x: axis(c.x, box.x, box.w, view.w), y: axis(c.y, box.y, box.h, view.h), z: c.z }
 }
 
 /** Spacing of the dotted grid on screen. It doubles or halves so the dots never crowd or thin out. */

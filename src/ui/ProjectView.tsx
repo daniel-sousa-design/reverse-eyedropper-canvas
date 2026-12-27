@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as PE } from 'react'
 import { Grip, House, Minus, Plus } from 'lucide-react'
 import { Canvas } from './Canvas'
 import { Bar, type Open } from './Bar'
 import { Minimap } from './Minimap'
 import { Results, fitIn } from './Results'
-import { clampCamera, fit, inside, limitsFor, slotsIn, toWorld, zoomAt } from '../lib/geometry'
+import { Viewer } from './Viewer'
+import { archIn, clampCamera, fit, inside, limitsFor, toWorld, zoomAt } from '../lib/geometry'
 import { PIN_SIZE, readPasted } from '../lib/paste'
 import { findImages, type Match } from '../lib/search'
 import { SOURCES, availableSources, sourceName } from '../lib/sources'
@@ -13,6 +14,8 @@ import type { Camera, Found, Item, PickerState, Project, SourceId } from '../lib
 
 const EMPTY: (Match | null)[] = Array(6).fill(null)
 const TOP = 64
+/** The longest side of an image on screen when it lands on the canvas. */
+const PLACED = 260
 const isTyping = (t: EventTarget | null) => !!(t as Element | null)?.closest?.('input, textarea')
 
 type Props = { project: Project; store: ProjectStore; onHome: () => void; toast: (text: string) => void }
@@ -108,7 +111,6 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
   // The bar at the bottom, and the space it leaves for images.
   const [open, setOpen] = useState<Open>(null)
   const [dock, setDock] = useState(48)
-  const slots = useMemo(() => slotsIn({ x: 14, y: TOP, w: view.w - 28, h: Math.max(240, view.h - TOP - dock - 34) }), [view, dock])
   const narrow = view.w < 780
   const [grid, setGrid] = useState(loadGrid)
   useEffect(() => saveGrid(grid), [grid])
@@ -120,12 +122,15 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
   const [busy, setBusy] = useState(false)
   const [started, setStarted] = useState(false)
   const [carry, setCarry] = useState<Carry | null>(null)
+  /** Lets go of the image being dragged, without placing it. */
+  const drop = useRef<(() => void) | null>(null)
+  const [viewing, setViewing] = useState<{ match: Match; from: DOMRect } | null>(null)
   const running = useRef<AbortController | null>(null)
   const wait = useRef(0)
   const seen = useRef(new Map<string, Set<string>>())
   const dismissed = useRef(new Set<string>())
-  const latest = useRef({ picker, available, matches })
-  latest.current = { picker, available, matches }
+  const latest = useRef({ picker, available, matches, camera })
+  latest.current = { picker, available, matches, camera }
 
   const stop = useCallback(() => {
     clearTimeout(wait.current)
@@ -143,7 +148,7 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
       running.current = ctl
       const kept = EMPTY.map((_, i) => (keep && latest.current.matches[i]?.id === keep.id ? keep : null))
       let slotsNow = kept
-      setCarry(null)
+      drop.current?.()
       setMatches(kept)
       setBusy(true)
       setStarted(true)
@@ -199,10 +204,15 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
   const clear = () => {
     stop()
     setMatches(EMPTY)
-    setCarry(null)
+    drop.current?.()
   }
 
-  // Picking up and placing.
+  // While searching, the arch holds a place for each image to come. Afterwards it closes up.
+  const cards = busy ? matches : matches.filter(Boolean)
+  const count = cards.length
+  const places = useMemo(() => archIn(count, view, TOP, view.h - dock - 34), [count, view, dock])
+
+  // Dragging a card onto the canvas.
   const pointer = useRef({ x: innerWidth / 2, y: innerHeight / 2 })
   const ghost = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -210,31 +220,67 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
       pointer.current = { x: e.clientX, y: e.clientY }
       if (ghost.current) ghost.current.style.transform = `translate(${e.clientX}px, ${e.clientY}px) translate(-50%, -50%)`
     }
-    const down = (e: PointerEvent) => {
-      move(e)
-      // Clicking anything that isn't the canvas or another result lets go of the image.
-      if (!(e.target as Element).closest?.('.surface')) setCarry(null)
-    }
     addEventListener('pointermove', move)
-    addEventListener('pointerdown', down, true)
+    addEventListener('pointerdown', move, true)
     return () => {
       removeEventListener('pointermove', move)
-      removeEventListener('pointerdown', down, true)
+      removeEventListener('pointerdown', move, true)
+      drop.current?.()
     }
   }, [])
 
-  const place = (x: number, y: number) => {
-    if (!carry) return
-    const { match: m, w, h } = carry
+  const place = (m: Match, x: number, y: number) => {
+    const { camera } = latest.current
+    const size = fitIn(m, PLACED, PLACED)
+    const w = size.w / camera.z
+    const h = size.h / camera.z
     const p = toWorld(camera, x, y)
     const item: Item = {
-      id: crypto.randomUUID(), foundId: m.id, kind: 'image', x: p.x - w / camera.z / 2, y: p.y - h / camera.z / 2, w: w / camera.z, h: h / camera.z,
-      title: m.title, credit: m.credit, pageUrl: m.pageUrl, thumb: m.thumb, full: m.full, source: m.source, hex: picker.hex,
+      id: crypto.randomUUID(), foundId: m.id, kind: 'image', x: p.x - w / 2, y: p.y - h / 2, w, h,
+      title: m.title, credit: m.credit, pageUrl: m.pageUrl, thumb: m.thumb, full: m.full, source: m.source, hex: latest.current.picker.hex,
     }
-    commit([...items, ...inside([item], limits)])
+    commit([...now.current, ...inside([item], limits)])
     setSelected(new Set([item.id]))
     setMatches((l) => l.map((x) => (x?.id === m.id ? null : x)))
-    setCarry(null)
+  }
+
+  const dragged = useRef(false)
+  const grab = (match: Match, e: PE<HTMLElement>) => {
+    dragged.current = false
+    if (e.button !== 0 || drop.current) return
+    const { clientX, clientY, pointerId } = e
+    const home = e.currentTarget.getBoundingClientRect()
+    const move = (m: PointerEvent) => {
+      if (m.pointerId !== pointerId || dragged.current || Math.hypot(m.clientX - clientX, m.clientY - clientY) < 5) return
+      dragged.current = true
+      setSelected(new Set())
+      setOpen(null)
+      setCarry({ match, ...fitIn(match, PLACED, PLACED) })
+    }
+    const end = () => {
+      removeEventListener('pointermove', move)
+      removeEventListener('pointerup', up)
+      removeEventListener('pointercancel', end)
+      drop.current = null
+      setCarry(null)
+    }
+    const up = (u: PointerEvent) => {
+      if (u.pointerId !== pointerId) return
+      end()
+      if (!dragged.current) return
+      // Dropping it back where it was, or on a panel, changes nothing.
+      const { clientX: x, clientY: y } = u
+      const back = x > home.left && x < home.right && y > home.top && y < home.bottom
+      if (!back && !document.elementFromPoint(x, y)?.closest('.panel')) place(match, x, y)
+    }
+    addEventListener('pointermove', move)
+    addEventListener('pointerup', up)
+    addEventListener('pointercancel', end)
+    drop.current = end
+  }
+  const dismiss = (m: Match) => {
+    dismissed.current.add(m.id)
+    setMatches((l) => l.map((x) => (x?.id === m.id ? null : x)))
   }
 
   const addLink = useCallback(
@@ -295,7 +341,7 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
       e.preventDefault()
       fn()
     }
-    if (e.key === 'Escape') return run(() => (carry ? setCarry(null) : open ? setOpen(null) : selected.size ? setSelected(new Set()) : clear()))
+    if (e.key === 'Escape') return run(() => (carry ? drop.current?.() : open ? setOpen(null) : selected.size ? setSelected(new Set()) : clear()))
     if (e.key === 'Delete' || e.key === 'Backspace') return run(remove)
     if (cmd && key === 'z') return run(() => (e.shiftKey ? travel(future, past) : travel(past, future)))
     if (cmd && key === 'a') return run(() => setSelected(new Set(items.map((i) => i.id))))
@@ -340,23 +386,13 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
       }}
     >
       <Canvas
-        items={items} selected={selected} camera={camera} limits={limits} carrying={!!carry} grid={grid} veiled={!carry && matches.some(Boolean)}
-        onCamera={setCamera} onSelect={setSelected} onCommit={commit} onPlace={place} onTap={() => setOpen(null)} onDelete={remove} onPinHeight={setPinHeight}
+        items={items} selected={selected} camera={camera} limits={limits} carrying={!!carry} grid={grid}
+        onCamera={setCamera} onSelect={setSelected} onCommit={commit} onTap={() => setOpen(null)} onDelete={remove} onPinHeight={setPinHeight}
         onLike={(i) => search({ ...i, id: i.foundId ?? i.id, source: i.source as SourceId })}
       >
         <Results
-          slots={slots} matches={matches} busy={busy} hex={picker.hex} carrying={carry?.match.id}
-          onPick={(match, s, e) => {
-            pointer.current = { x: e.clientX || pointer.current.x, y: e.clientY || pointer.current.y }
-            setSelected(new Set())
-            setOpen(null)
-            setCarry({ match, ...s })
-          }}
-          onLike={(m) => search(m, m)}
-          onDismiss={(m) => {
-            dismissed.current.add(m.id)
-            setMatches((l) => l.map((x) => (x?.id === m.id ? null : x)))
-          }}
+          places={places} matches={cards} hex={picker.hex} carrying={carry?.match.id} onGrab={grab}
+          onOpen={(match, from) => !dragged.current && setViewing({ match, from })}
         />
         {!started && !items.length && <p className="hint">Pick a color below to see six images that match it.</p>}
         <Bar
@@ -369,6 +405,23 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
           </div>
         )}
       </Canvas>
+      {viewing && (
+        <Viewer
+          key={viewing.match.id} match={viewing.match} hex={picker.hex} view={view} from={viewing.from} onClose={() => setViewing(null)}
+          onLike={() => {
+            setViewing(null)
+            search(viewing.match, viewing.match)
+          }}
+          onPlace={() => {
+            setViewing(null)
+            place(viewing.match, view.w / 2, view.h / 2)
+          }}
+          onRemove={() => {
+            setViewing(null)
+            dismiss(viewing.match)
+          }}
+        />
+      )}
 
       {/* On a narrow screen the map sits above the bar and leaves while images or a panel need the room. */}
       {!(narrow && (open || busy || matches.some(Boolean))) && (

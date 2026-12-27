@@ -97,9 +97,14 @@ export async function findImages(o: SearchOptions): Promise<{ matches: Match[]; 
 
   const rank = () => {
     const list = []
+    const shown = new Set<string>()
     for (const p of pool.values()) {
       if (skip.has(p.found.id) || p.found.id === like?.id) continue
       if (!sources.includes(p.found.source) || !terms.some((t) => p.terms.has(tagged(t)))) continue
+      // Flickr and Wikipedia can both offer the same file.
+      const file = p.found.thumb.split('?')[0]
+      if (shown.has(file)) continue
+      shown.add(file)
       const cover = coverage(p.sig, picker.hex)
       const score = seed
         ? 0.75 * similarity(seed, p.sig) + 0.25 * cover + (extra && p.terms.has(tagged(extra)) ? 0.08 : 0) + (p.found.source === like!.source ? 0.04 : 0)

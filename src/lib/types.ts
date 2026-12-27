@@ -1,4 +1,4 @@
-export type SourceId = 'arena' | 'wikipedia' | 'artic' | 'archive' | 'openverse' | 'pexels' | 'europeana'
+export type SourceId = 'arena' | 'flickr' | 'wikipedia' | 'artic' | 'archive' | 'openverse' | 'pexels' | 'europeana'
 
 /** An image found in a source. Only links are kept, never copies of the image. */
 export type Found = {

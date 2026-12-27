@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { colorName, hexToRgb, hsvToRgb, normalizeHex, rgbToHex, rgbToHsv, rgbToLab } from '../src/lib/color'
 import { coverage, signatureOf, similarity } from '../src/lib/match'
-import { clampCamera, fit, gridStep, inside, limitsFor, overlaps, resize, slotsIn, toWorld, zoomAt } from '../src/lib/geometry'
+import { archIn, clampCamera, clampView, fit, gridStep, inside, limitsFor, overlaps, resize, toWorld, zoomAt } from '../src/lib/geometry'
 import { pickMixed, wordsFrom } from '../src/lib/search'
-import { articQuery, channelSlug, hasAll, readable, wikiWords } from '../src/lib/sources'
-import { readPasted } from '../src/lib/paste'
+import { articQuery, channelSlug, flickrPage, hasAll, readable, widerPreview, wikiWords } from '../src/lib/sources'
+import { flickrSearch, readPasted } from '../src/lib/paste'
 import type { Item } from '../src/lib/types'
 
 const picture = (...parts: [string, number][]) =>
@@ -77,13 +77,26 @@ describe('canvas', () => {
     expect(c.x).toBeGreaterThanOrEqual(0)
     expect(4000 * c.z + c.x).toBeLessThanOrEqual(1000)
   })
-  it.each([[1412, 750], [1412, 430], [360, 600], [980, 330]])('finds six free places in %i by %i', (w, h) => {
-    const s = slotsIn({ x: 14, y: 64, w, h })
-    expect(s).toHaveLength(6)
-    s.forEach((a, i) => {
-      expect(s.slice(i + 1).some((b) => overlaps(a, b))).toBe(false)
-      expect(a.x >= 13.9 && a.y >= 63.9 && a.x + a.w <= 14.1 + w && a.y + a.h <= 64.1 + h).toBe(true)
-    })
+  it.each([[1440, 900], [1209, 795], [1920, 1080], [390, 760]])('deals an arch of cards on a screen of %i by %i', (w, h) => {
+    const cards = archIn(6, { w, h }, 64, h - 90)
+    const left = cards[0].x
+    const right = cards[5].x + cards[5].w
+    if (w >= 780) expect((right - left) / w).toBeCloseTo(0.6, 5)
+    expect(left).toBeGreaterThan(0)
+    expect(left + right).toBeCloseTo(w)
+    expect(cards[0].turn).toBeCloseTo(-cards[5].turn)
+    expect(cards[2].y).toBeLessThan(cards[1].y)
+    expect(cards[1].y).toBeLessThan(cards[0].y)
+    expect(cards.every((c) => c.y >= 63.9 && c.y + c.h <= h - 90)).toBe(true)
+    expect(archIn(1, { w, h }, 64, h - 90)[0]).toMatchObject({ turn: 0 })
+  })
+  it('keeps an enlarged image on screen', () => {
+    const view = { w: 1000, h: 800 }
+    const box = { x: 100, y: 200, w: 800, h: 400 }
+    expect(clampView({ x: 50, y: 50, z: 0.7 }, box, view)).toEqual({ x: 0, y: 0, z: 1 })
+    const far = clampView({ x: 9999, y: -9999, z: 3 }, box, view)
+    expect(box.x * 3 + far.x).toBeCloseTo(100)
+    expect((box.y + box.h) * 3 + far.y).toBeCloseTo(600)
   })
   it('keeps grid dots evenly spaced at any zoom', () => {
     for (const z of [0.02, 0.3, 1, 2.7, 8]) {
@@ -157,5 +170,22 @@ describe('canvas limits', () => {
     const b = { id: 'b', x: 3600, y: 0, w: 200, h: 100 } as Item
     expect(inside([a, b], l).map((i) => i.x)).toEqual([3800, 3500])
     expect(resize([b], 'se', 5000, 0, l)[0]).toMatchObject({ x: 3600, w: 400, h: 200 })
+  })
+})
+
+describe('Flickr', () => {
+  it('links to the photo itself', () => {
+    expect(flickrPage('<a href="https://www.flickr.com/photos/12587661@N06/8378154084/">x</a>')).toBe('https://www.flickr.com/photos/12587661@N06/8378154084')
+    expect(flickrPage('Own work, see https://example.com/flickr.com/photos')).toBe('')
+  })
+  it('searches Flickr by the nearest of its colors', () => {
+    expect(flickrSearch('#F0862B', 'burger')).toBe('https://www.flickr.com/search/?text=burger&color_codes=2')
+    expect(flickrSearch('#0F65D5', '')).toContain('color_codes=8')
+  })
+  it('asks for a preview no wider than the original', () => {
+    const t = 'https://upload.wikimedia.org/thumb/a/ab/X.jpg/500px-X.jpg'
+    expect(widerPreview(t, 4000)).toContain('/1280px-')
+    expect(widerPreview(t, 1000)).toContain('/960px-')
+    expect(widerPreview(t, 700)).toBe(t)
   })
 })

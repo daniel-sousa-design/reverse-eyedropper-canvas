@@ -7,20 +7,22 @@ export type Query = { hex: string; term: string; must: string[]; channels: strin
 
 export const SOURCES: { id: SourceId; name: string; needsKey?: boolean }[] = [
   { id: 'arena', name: 'Are.na' },
+  { id: 'flickr', name: 'Flickr' },
   { id: 'wikipedia', name: 'Wikipedia' },
   { id: 'artic', name: 'Art Institute of Chicago' },
   { id: 'europeana', name: 'Europeana', needsKey: true },
-  { id: 'openverse', name: 'Openverse (includes Flickr)', needsKey: true },
+  { id: 'openverse', name: 'Openverse', needsKey: true },
   { id: 'pexels', name: 'Pexels', needsKey: true },
   { id: 'archive', name: 'Internet Archive' },
 ]
 export const sourceName = (id: string) =>
-  ({ pinterest: 'Pinterest', link: 'Web link' })[id] ?? SOURCES.find((s) => s.id === id)?.name.replace(/ \(.*/, '') ?? id
+  ({ pinterest: 'Pinterest', link: 'Web link' })[id] ?? SOURCES.find((s) => s.id === id)?.name ?? id
 
-export const CHIPS = ['image', 'illustration', 'logotype', 'packaging', 'poster', 'typography', 'editorial']
+export const CHIPS = ['image', 'photograph', 'illustration', 'logotype', 'packaging', 'poster', 'typography', 'editorial']
 
 /** Public Are.na channels that stand in for its search, which is a paid feature. */
 export const CHANNELS: Record<string, string[]> = {
+  photograph: ['color-photography', 'photography-references-people', 'photography-fwdihxaml5q', 'photography-hovegvnznwm'],
   illustration: ['illustration-xuyckaxtgdo', 'illustration-fzgvxuvph-0', 'illustration-vfekxh09jby', 'illustration-cqtgw-lkmte'],
   logotype: ['branding-logotype-ko5kriuvzle', 'graphic-logos-qmmqa1jwfm', 'b-02-wordmarks-logos', 'logo-yoasg7alytg'],
   packaging: ['packaging-ht9cipj2lqm', 'packaging-cfvkhoiclz8', 'packaging-product-design', 'packaging-axv4oxxkaqk'],
@@ -100,21 +102,38 @@ async function arena({ term, must, channels, page, signal }: Query): Promise<Fou
   return lists.flatMap((l) => (l.status === 'fulfilled' ? l.value : []))
 }
 
+/** Wikimedia makes previews in set widths, and none wider than the original. */
+export function widerPreview(thumb: string, width: number, svg = false) {
+  const size = svg || width > 1280 ? 1280 : width > 960 ? 960 : 0
+  return size ? thumb.replace(/\/500px-/, `/${size}px-`) : thumb
+}
+
+const wiki = { action: 'query', format: 'json', origin: '*', generator: 'search' }
+
+async function commonsFiles(search: string, page: number, limit: number, signal: AbortSignal) {
+  const q = new URLSearchParams({
+    ...wiki, gsrsearch: `${search} filetype:bitmap`, gsrnamespace: '6', gsrlimit: String(limit), gsroffset: String((page - 1) * limit),
+    prop: 'imageinfo', iiprop: 'url|size|extmetadata', iiextmetadatafilter: 'Artist|LicenseShortName|Credit', iiurlwidth: '500',
+  })
+  const data = await json(`https://commons.wikimedia.org/w/api.php?${q}`, signal)
+  return Object.values<any>(data.query?.pages ?? {}).filter((p) => p.imageinfo?.[0]?.thumburl).map((p) => {
+    const i = p.imageinfo[0]
+    const name = p.title.replace(/^File:/, '')
+    return {
+      name, title: name.replace(/\.\w+$/, ''), origin: String(i.extmetadata?.Credit?.value ?? ''),
+      credit: [text(i.extmetadata?.Artist?.value ?? ''), i.extmetadata?.LicenseShortName?.value].filter(Boolean).join(', '),
+      pageUrl: https(i.descriptionurl), thumb: https(i.thumburl), full: https(widerPreview(i.thumburl, i.width)), w: i.thumbwidth, h: i.thumbheight,
+    }
+  })
+}
+
 async function wikipedia({ hex, term, must, page, signal }: Query): Promise<Found[]> {
   const words = wikiWords(hex, term, must)
-  const common = { action: 'query', format: 'json', origin: '*', generator: 'search' }
   const articles = new URLSearchParams({
-    ...common, gsrsearch: words, gsrlimit: '30', gsroffset: String((page - 1) * 30),
-    prop: 'pageimages|info', piprop: 'thumbnail|name', pithumbsize: '500', pilimit: '30', inprop: 'url',
+    ...wiki, gsrsearch: words, gsrlimit: '30', gsroffset: String((page - 1) * 30),
+    prop: 'pageimages|info', piprop: 'thumbnail|name|original', pithumbsize: '500', pilimit: '30', inprop: 'url',
   })
-  const files = new URLSearchParams({
-    ...common, gsrsearch: `${words} filetype:bitmap`, gsrnamespace: '6', gsrlimit: '30', gsroffset: String((page - 1) * 30),
-    prop: 'imageinfo', iiprop: 'url|extmetadata', iiextmetadatafilter: 'Artist|LicenseShortName', iiurlwidth: '500',
-  })
-  const [a, f] = await Promise.allSettled([
-    json(`https://en.wikipedia.org/w/api.php?${articles}`, signal),
-    json(`https://commons.wikimedia.org/w/api.php?${files}`, signal),
-  ])
+  const [a, f] = await Promise.allSettled([json(`https://en.wikipedia.org/w/api.php?${articles}`, signal), commonsFiles(words, page, 30, signal)])
   if (a.status === 'rejected' && f.status === 'rejected') throw a.reason
   const out: Found[] = []
   if (a.status === 'fulfilled')
@@ -122,21 +141,27 @@ async function wikipedia({ hex, term, must, page, signal }: Query): Promise<Foun
       if (p.thumbnail)
         out.push({
           id: `wiki:${p.pageimage}`, source: 'wikipedia', title: p.title, credit: 'Wikipedia article',
-          pageUrl: https(p.fullurl), thumb: https(p.thumbnail.source), full: https(p.thumbnail.source),
+          pageUrl: https(p.fullurl), thumb: https(p.thumbnail.source),
+          full: https(widerPreview(p.thumbnail.source, p.original?.width ?? 0, /\.svg$/i.test(p.pageimage))),
           w: p.thumbnail.width, h: p.thumbnail.height,
         })
   if (f.status === 'fulfilled')
-    for (const p of Object.values<any>(f.value.query?.pages ?? {})) {
-      const i = p.imageinfo?.[0]
-      if (!i?.thumburl) continue
-      const name = p.title.replace(/^File:/, '')
-      out.push({
-        id: `wiki:${name.replaceAll(' ', '_')}`, source: 'wikipedia', title: name.replace(/\.\w+$/, ''),
-        credit: [text(i.extmetadata?.Artist?.value ?? ''), i.extmetadata?.LicenseShortName?.value].filter(Boolean).join(', '),
-        pageUrl: https(i.descriptionurl), thumb: https(i.thumburl), full: https(i.thumburl), w: i.thumbwidth, h: i.thumbheight,
-      })
-    }
+    for (const { name, origin, ...file } of f.value) out.push({ ...file, id: `wiki:${name.replaceAll(' ', '_')}`, source: 'wikipedia' })
   return out
+}
+
+/** The photo's own page, from the note that Commons keeps about where a file came from. */
+export const flickrPage = (origin: string) => origin.match(/https:\/\/(?:www\.)?flickr\.com\/photos\/[\w@-]+\/\d+/)?.[0] ?? ''
+
+/** Flickr's own search is paid. Wikimedia Commons holds millions of its openly licensed photos. */
+async function flickr({ hex, term, must, page, signal }: Query): Promise<Found[]> {
+  const words = wikiWords(hex, term === 'photograph' || term === 'image' ? '' : term, must)
+  const files = await commonsFiles(`${words} insource:"flickr.com"`, page, 40, signal)
+  return files.flatMap(({ name, origin, ...file }) => {
+    const pageUrl = flickrPage(origin)
+    // Copies on Commons end in the photo's number on Flickr.
+    return pageUrl ? [{ ...file, title: file.title.replace(/ \(\d{8,}\)$/, ''), pageUrl, id: `flickr:${name.replaceAll(' ', '_')}`, source: 'flickr' as const }] : []
+  })
 }
 
 /** The museum stores one main color per work, so it can filter by color itself. */
@@ -214,8 +239,22 @@ const keyed = (source: SourceId) => async ({ hex, term, must, page, signal }: Qu
 }
 
 export const SEARCH: Record<SourceId, (q: Query) => Promise<Found[]>> = {
-  arena, wikipedia, artic, archive,
+  arena, flickr, wikipedia, artic, archive,
   openverse: keyed('openverse'), pexels: keyed('pexels'), europeana: keyed('europeana'),
+}
+
+/** The sharpest version for a large view. The Internet Archive only lists its files one item at a time. */
+export async function largest(m: Found): Promise<string> {
+  if (m.source !== 'archive') return m.full
+  try {
+    const id = encodeURIComponent(m.id.slice('archive:'.length))
+    const { result } = await json(`https://archive.org/metadata/${id}/files`, AbortSignal.timeout(8000))
+    const images = (result as any[]).filter((f) => f.source === 'original' && /\.(jpe?g|png|webp|gif)$/i.test(f.name) && !f.name.startsWith('__ia_thumb') && Number(f.size) < 12e6)
+    // With several pictures there's no telling which one the preview shows.
+    return images.length === 1 ? `https://archive.org/download/${id}/${images[0].name.split('/').map(encodeURIComponent).join('/')}` : m.full
+  } catch {
+    return m.full
+  }
 }
 
 /** The sources that work right now. Three of them only appear once their key is saved. */

@@ -1,3 +1,4 @@
+import { colorName, hexToRgb, rgbToLab } from './color'
 import type { Item } from './types'
 
 export const PIN_SIZE = { w: 345, h: 520 }
@@ -36,3 +37,19 @@ export const pinFrame = (item: Item) => `<!doctype html><style>body{margin:0;ove
 
 export const pinterestSearch = (words: string) => `https://www.pinterest.com/search/pins/?q=${encodeURIComponent(words)}`
 export const googleSearch = (words: string) => `https://www.google.com/search?udm=2&q=${encodeURIComponent(words)}`
+
+const FLICKR_COLORS: [string, string][] = [
+  ['#FF2000', '0'], ['#A24615', '1'], ['#FF7C00', '2'], ['#FF9F9C', 'b'], ['#FFFA00', '4'], ['#FFCF00', '3'], ['#90E200', '5'], ['#00AB00', '6'],
+  ['#00B2D4', '7'], ['#0062C6', '8'], ['#8C20BA', '9'], ['#F52394', 'a'], ['#FFFFFF', 'c'], ['#7C7C7C', 'd'], ['#000000', 'e'],
+]
+/** Flickr's search page filters by one of 15 colors, so the nearest one is used. */
+export function flickrSearch(hex: string, words: string) {
+  const lab = (h: string) => rgbToLab(hexToRgb(h))
+  const [l, a, b] = lab(hex)
+  const far = (h: string) => {
+    const c = lab(h)
+    return Math.hypot(l - c[0], a - c[1], b - c[2])
+  }
+  const code = FLICKR_COLORS.reduce((best, c) => (far(c[0]) < far(best[0]) ? c : best))[1]
+  return `https://www.flickr.com/search/?${new URLSearchParams({ text: words || colorName(hex), color_codes: code })}`
+}

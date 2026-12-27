@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent as PE } from 'react'
 import { ArrowUpRight, Check, Pipette, Plus, RefreshCw, SlidersHorizontal, X } from 'lucide-react'
 import { colorName, hexToRgb, hsvToRgb, inkOn, normalizeHex, rgbToHex, rgbToHsv, type HSV } from '../lib/color'
 import { CHIPS, SOURCES, channelSlug } from '../lib/sources'
-import { googleSearch, pinterestSearch } from '../lib/paste'
+import { flickrSearch, googleSearch, pinterestSearch } from '../lib/paste'
 import type { PickerState, SourceId } from '../lib/types'
 
 export type Open = 'color' | 'filters' | null
@@ -236,6 +236,9 @@ export function Bar(p: Props) {
               <span>Search in a new tab</span>
               <a href={pinterestSearch(phrase)} target="_blank" rel="noreferrer" title={`Search Pinterest for “${phrase}”, then paste a pin link here`}>
                 Pinterest <ArrowUpRight size={12} />
+              </a>
+              <a href={flickrSearch(state.hex, terms.join(' '))} target="_blank" rel="noreferrer" title="Search all of Flickr for this color, then paste an image link here">
+                Flickr <ArrowUpRight size={12} />
               </a>
               <a href={googleSearch(phrase)} target="_blank" rel="noreferrer" title={`Search Google Images for “${phrase}”, then paste an image link here`}>
                 Google Images <ArrowUpRight size={12} />

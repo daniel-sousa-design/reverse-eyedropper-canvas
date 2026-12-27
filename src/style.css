@@ -32,10 +32,9 @@ small { font-size: 11px; color: var(--soft); }
 /* The canvas itself. Around it, past the limit, is grey. */
 .sheet { position: absolute; background-color: #fff; pointer-events: none; }
 .dots { background-image: radial-gradient(circle, #cfcfcf 1px, transparent 1.3px); }
-.veil { position: absolute; inset: 0; background: rgb(255 255 255 / 0.72); pointer-events: none; }
 .grab .surface, .grab .surface * { cursor: grab; }
 .grabbing .surface, .grabbing .surface * { cursor: grabbing; }
-.carrying .surface, .carrying .surface * { cursor: none; }
+.carrying, .carrying * { cursor: grabbing !important; }
 .world { position: absolute; transform-origin: 0 0; }
 .item { position: absolute; }
 .item > img { display: block; width: 100%; height: 100%; }
@@ -45,9 +44,9 @@ small { font-size: 11px; color: var(--soft); }
 .caption { position: absolute; top: 100%; left: 0; transform-origin: 0 0; display: flex; flex-direction: column; }
 .caption a, .caption span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
 .caption a { align-self: flex-start; max-width: 100%; }
-.caption a:hover, figcaption a:hover { text-decoration: underline; }
-.caption small, figcaption small { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
-.caption small i, figcaption small i { width: 7px; height: 7px; border-radius: 2px; flex: none; box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.2); }
+.caption a:hover { text-decoration: underline; }
+.caption small { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+.caption small i { width: 7px; height: 7px; border-radius: 2px; flex: none; box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.2); }
 .outline, .box { position: absolute; left: 0; top: 0; pointer-events: none; }
 .outline { box-shadow: 0 0 0 1.5px var(--select); }
 .box { box-shadow: 0 0 0 1px var(--select); }
@@ -144,29 +143,50 @@ small { font-size: 11px; color: var(--soft); }
 .spin { animation: spin 0.9s linear infinite; }
 @keyframes spin { to { rotate: 360deg; } }
 
-/* The six images on offer */
-.results { position: absolute; inset: 0; pointer-events: none; }
-.slot { position: absolute; margin: 0; transition: left 0.2s, top 0.2s, width 0.2s, height 0.2s; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-figure.slot { animation: arrive 0.28s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
-@keyframes arrive { from { opacity: 0; scale: 0.94; } }
-.shot { position: relative; pointer-events: auto; flex: none; box-shadow: var(--lift); background: #fff; }
-.shot .pick { display: block; width: 100%; height: 100%; cursor: pointer; }
-.shot img { display: block; width: 100%; height: 100%; }
-/* While carrying an image the others step aside, so the whole canvas is free to click. */
-.aside figure { opacity: 0.12; }
-.aside, .aside * { pointer-events: none !important; }
-.corner, .like { position: absolute; background: #fff; box-shadow: var(--lift); opacity: 0; transition: opacity 0.1s; }
-.corner { top: -8px; right: -8px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; }
-.like { left: 50%; bottom: 8px; transform: translateX(-50%); height: 24px; padding: 0 8px; border-radius: 6px; display: flex; align-items: center; gap: 5px; white-space: nowrap; }
-.slot:hover .corner, .slot:hover .like, .corner:focus-visible, .like:focus-visible { opacity: 1; }
-@media (hover: none) { .corner, .like { opacity: 1; } }
-figcaption { background: rgb(255 255 255 / 0.92); pointer-events: auto; height: 32px; padding-top: 4px; line-height: 14px; }
-figcaption a { display: flex; align-items: center; gap: 2px; text-decoration: none; }
-figcaption a span, figcaption small span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-figcaption svg { flex: none; }
-figcaption small { font-size: 10px; }
-.wait i { width: 28px; height: 28px; border-radius: 50%; animation: pulse 1.1s ease-in-out infinite alternate; }
-@keyframes pulse { from { opacity: 0.15; scale: 0.7; } to { opacity: 0.55; } }
+/* The six images on offer, as an arch of cards */
+.arch { position: absolute; inset: 0; pointer-events: none; }
+.card { position: absolute; pointer-events: auto; cursor: grab; touch-action: none; border-radius: 12px; transition: left 0.25s, top 0.25s, width 0.25s, height 0.25s, rotate 0.25s, opacity 0.15s; animation: deal 0.4s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; }
+@keyframes deal { from { opacity: 0; translate: 0 60px; } }
+.card:hover, .card:focus-visible { z-index: 10 !important; }
+.tilt { display: block; width: 100%; height: 100%; padding: 5px; border-radius: inherit; background: #fff; box-shadow: var(--lift); transition: transform 0.14s ease-out, box-shadow 0.14s; }
+.crop { position: relative; display: block; width: 100%; height: 100%; border-radius: 8px; overflow: hidden; }
+.crop img { display: block; width: 100%; height: 100%; object-fit: cover; scale: 1.12; transition: transform 0.14s ease-out; }
+.crop::after { content: ''; position: absolute; inset: 0; opacity: 0; transition: opacity 0.14s; background: radial-gradient(circle at calc(50% + var(--x, 0) * 50%) calc(50% + var(--y, 0) * 50%), rgb(255 255 255 / 0.35), transparent 60%); }
+@media (hover: hover) {
+  .card:hover .tilt { transform: perspective(600px) rotateX(calc(var(--y, 0) * -11deg)) rotateY(calc(var(--x, 0) * 11deg)) scale(1.05); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.2), 0 14px 34px rgb(0 0 0 / 0.24); }
+  .card:hover .crop img { transform: translate(calc(var(--x, 0) * -5%), calc(var(--y, 0) * -5%)); }
+  .card:hover .crop::after { opacity: 1; }
+}
+.card.wait { background: #fff; box-shadow: var(--lift); pointer-events: none; }
+.card.wait::after { content: ''; position: absolute; inset: 5px; border-radius: 8px; background: var(--tint); animation: pulse 1s ease-in-out infinite alternate; }
+@keyframes pulse { from { opacity: 0.12; } to { opacity: 0.4; } }
+/* While a card is on its way to the canvas, the others step aside. */
+.aside .card { opacity: 0.25; pointer-events: none; }
+.aside .card.lifted { opacity: 0; }
+
+/* One of them, large */
+dialog.viewer { width: 100vw; height: 100vh; height: 100dvh; max-width: none; max-height: none; padding: 0; margin: 0; border-radius: 0; background: none; box-shadow: none; overflow: hidden; font-size: 12px; line-height: 16px; outline: none; }
+dialog.viewer::backdrop { background: rgb(240 240 240 / 0.94); animation: fade 0.2s; }
+@keyframes fade { from { opacity: 0; } }
+.stage { position: absolute; inset: 0; touch-action: none; user-select: none; }
+.stage.zoomed { cursor: grab; }
+.stage.zoomed:active { cursor: grabbing; }
+.lens { position: absolute; transform-origin: 0 0; }
+.lens img { position: absolute; max-width: none; background: #fff; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.15), 0 12px 40px rgb(0 0 0 / 0.18); }
+.shut { top: 12px; right: 12px; width: 36px; height: 36px; border-radius: 11px; }
+.about { left: 50%; bottom: 14px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 24px); padding: 10px 8px 8px; animation: fade 0.25s; }
+.about > a { display: flex; align-items: center; gap: 3px; max-width: 440px; margin: 0 6px; font-weight: 550; text-decoration: none; }
+.about > a:hover { text-decoration: underline; }
+.about span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.about svg { flex: none; }
+.about small { display: flex; align-items: center; gap: 5px; max-width: 440px; margin: 2px 6px 8px; }
+.about small i { width: 7px; height: 7px; border-radius: 2px; flex: none; box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.2); }
+.tools { display: flex; align-items: center; gap: 2px; }
+.tools .icon, .tools .zoom { height: 28px; }
+.tools .icon:disabled { opacity: 0.35; }
+.tools .rule { margin: 0 4px; }
+.tool { display: flex; align-items: center; gap: 5px; height: 28px; padding: 0 8px; border-radius: 6px; white-space: nowrap; }
+.tool:hover { background: var(--field); }
 .ghost { position: absolute; left: 0; top: 0; pointer-events: none; box-shadow: 0 0 0 1.5px var(--select), 0 12px 32px rgb(0 0 0 / 0.22); }
 .ghost img { display: block; width: 100%; height: 100%; }
 
@@ -220,3 +240,4 @@ dialog input { height: 34px; border-radius: 6px; border: 1px solid var(--line); 
 
 @media (prefers-reduced-motion: reduce) { *, *::before { animation-duration: 0.01ms !important; transition: none !important; } .spin { animation: none; } }
 @media (max-width: 620px) { .bar .filter span, .bar .go span, .bar .rule { display: none; } .bar { gap: 6px; } .filters { grid-template-columns: 1fr; } .filters section:first-child { grid-row: auto; } .filters section + section { border-left: 0; border-top: 1px solid var(--line); } .top small { display: none; } .home { padding: 0 18px; } }
+@media (max-width: 420px) { .tool svg, .tools .rule { display: none; } .tool { padding: 0 6px; } }
