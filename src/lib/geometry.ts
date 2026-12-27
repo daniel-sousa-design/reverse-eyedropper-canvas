@@ -31,19 +31,6 @@ export const overlaps = (a: Rect, b: Rect, gap = 0) =>
 
 export type Corner = 'nw' | 'ne' | 'sw' | 'se'
 
-/** Six places above the minimized bar: one row, or two when the screen is narrow. */
-export function slotsAbove(bar: Rect, area: Rect, gap = 18): Rect[] {
-  const perRow = area.w >= 6 * 150 + 5 * gap ? 6 : 3
-  const w = Math.min(216, (area.w - (perRow - 1) * gap) / perRow)
-  const left = bar.x + bar.w / 2 - (perRow * w + (perRow - 1) * gap) / 2
-  return Array.from({ length: 6 }, (_, i) => ({
-    x: left + (i % perRow) * (w + gap),
-    y: bar.y - gap - (6 / perRow - Math.floor(i / perRow)) * (w + gap) + gap,
-    w,
-    h: w,
-  }))
-}
-
 /** Scales a selection from one corner. Proportions always stay the same. */
 export function resize(items: Item[], corner: Corner, dx: number, dy: number): Item[] {
   const b = bounds(items)!
@@ -57,44 +44,21 @@ export function resize(items: Item[], corner: Corner, dx: number, dy: number): I
   return items.map((i) => ({ ...i, x: ax + (i.x - ax) * k, y: ay + (i.y - ay) * k, w: i.w * k, h: i.h * k }))
 }
 
-/**
- * Six places for images around the picker: two each side, one above and one
- * below, or three each side when the picker is too tall for that. Where the
- * screen has no room, the next free place further out is used.
- */
-export function slotsAround(p: Rect, area: Rect, n = 6, cw = 216, ch = 216, gap = 18): Rect[] {
-  const cx = p.x + p.w / 2
-  const cy = p.y + p.h / 2
-  const all: Rect[] = []
-  const add = (x: number, y: number) => all.push({ x, y, w: cw, h: ch })
-  const col = (k: number) => [p.x - k * (cw + gap), p.x + p.w + gap + (k - 1) * (cw + gap)]
-  for (const x of col(1)) for (const y of [cy - ch - gap / 2, cy + gap / 2]) add(x, y)
-  add(cx - cw / 2, p.y - ch - gap)
-  add(cx - cw / 2, p.y + p.h + gap)
-  for (let k = 1; k <= 8; k++)
-    for (const x of col(k)) for (const y of [cy - ch - gap / 2, cy + gap / 2, cy - 2 * ch - gap * 1.5, cy + ch + gap * 1.5]) add(x, y)
-  for (let row = 0; row < 3; row++)
-    for (let k = 0; k <= 6; k++)
-      for (const s of k ? [-1, 1] : [1]) {
-        add(cx - cw / 2 + s * k * (cw + gap), p.y - (row + 1) * (ch + gap))
-        add(cx - cw / 2 + s * k * (cw + gap), p.y + p.h + gap + row * (ch + gap))
-      }
-  const inside = (r: Rect) => r.x >= area.x && r.y >= area.y && r.x + r.w <= area.x + area.w && r.y + r.h <= area.y + area.h
-  const three = col(1).flatMap((x) => [-1, 0, 1].map((k) => ({ x, y: cy - ch / 2 + k * (ch + gap), w: cw, h: ch })))
-  if (!all.slice(0, 6).every(inside) && three.every(inside)) return three.slice(0, n)
-  const taken: Rect[] = []
-  const take = (r: Rect) => {
-    if (taken.length < n && !overlaps(r, p, gap - 6) && !taken.some((t) => overlaps(r, t, gap - 6))) taken.push(r)
-  }
-  all.filter(inside).forEach(take)
-  // Off-center pickers: nudge places back onto the screen and try again.
-  if (taken.length < n)
-    all
-      .map((r) => ({
-        ...r,
-        x: Math.min(Math.max(r.x, area.x), area.x + area.w - r.w),
-        y: Math.min(Math.max(r.y, area.y), area.y + area.h - r.h),
-      }))
-      .forEach(take)
-  return taken.length < n && cw > 96 ? slotsAround(p, area, n, cw * 0.82, ch * 0.82, Math.max(10, gap * 0.85)) : taken
+/** Six places in the middle of the free part of the screen: two rows of three, or three of two when it's narrow. */
+export function slotsIn(area: Rect, gap = 20): Rect[] {
+  const cols = area.w >= 560 ? 3 : 2
+  const rows = 6 / cols
+  const w = Math.min(280, (area.w - (cols - 1) * gap) / cols)
+  const h = Math.min(290, (area.h - (rows - 1) * gap) / rows)
+  const x = area.x + (area.w - cols * w - (cols - 1) * gap) / 2
+  const y = area.y + (area.h - rows * h - (rows - 1) * gap) / 2
+  return Array.from({ length: 6 }, (_, i) => ({ x: x + (i % cols) * (w + gap), y: y + Math.floor(i / cols) * (h + gap), w, h }))
+}
+
+/** Spacing of the dotted grid on screen. It doubles or halves so the dots never crowd or thin out. */
+export function gridStep(z: number, base = 24): number {
+  let step = base * z
+  while (step < 16) step *= 2
+  while (step >= 32) step /= 2
+  return step
 }

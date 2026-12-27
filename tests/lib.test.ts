@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { colorName, hexToRgb, hsvToRgb, normalizeHex, rgbToHex, rgbToHsv, rgbToLab } from '../src/lib/color'
 import { coverage, signatureOf, similarity } from '../src/lib/match'
-import { fit, overlaps, resize, slotsAbove, slotsAround, toWorld, zoomAt } from '../src/lib/geometry'
+import { fit, gridStep, overlaps, resize, slotsIn, toWorld, zoomAt } from '../src/lib/geometry'
 import { pickMixed, wordsFrom } from '../src/lib/search'
 import { articQuery, channelSlug, readable } from '../src/lib/sources'
 import { readPasted } from '../src/lib/paste'
@@ -77,20 +77,19 @@ describe('canvas', () => {
     expect(c.x).toBeGreaterThanOrEqual(0)
     expect(4000 * c.z + c.x).toBeLessThanOrEqual(1000)
   })
-  it.each([[1440, 900], [700, 900]])('puts six places above the bar on a %i by %i screen', (w, h) => {
-    const s = slotsAbove({ x: (w - 400) / 2, y: h - 62, w: 400, h: 48 }, { x: 14, y: 60, w: w - 28, h: h - 72 })
-    expect(s.every((r) => r.x >= 13.9 && r.x + r.w <= w - 13.9 && r.y >= 60 && r.y + r.h <= h - 62)).toBe(true)
-    expect(s.some((a, i) => s.slice(i + 1).some((b) => overlaps(a, b)))).toBe(false)
-  })
-  it.each([[600, 240], [20, 60], [1180, 480], [480, 840, 480, 52], [600, 60]])('finds six free places with the picker at %i,%i', (x, y, w = 240, h = 400) => {
-    const p = { x, y, w, h }
-    const s = slotsAround(p, { x: 12, y: 60, w: 1416, h: 828 })
+  it.each([[1412, 750], [1412, 430], [360, 600], [980, 330]])('finds six free places in %i by %i', (w, h) => {
+    const s = slotsIn({ x: 14, y: 64, w, h })
     expect(s).toHaveLength(6)
     s.forEach((a, i) => {
-      expect(overlaps(a, p)).toBe(false)
       expect(s.slice(i + 1).some((b) => overlaps(a, b))).toBe(false)
-      expect(a.x >= 12 && a.y >= 60 && a.x + a.w <= 1428.01 && a.y + a.h <= 888.01).toBe(true)
+      expect(a.x >= 13.9 && a.y >= 63.9 && a.x + a.w <= 14.1 + w && a.y + a.h <= 64.1 + h).toBe(true)
     })
+  })
+  it('keeps grid dots evenly spaced at any zoom', () => {
+    for (const z of [0.02, 0.3, 1, 2.7, 8]) {
+      expect(gridStep(z)).toBeGreaterThanOrEqual(16)
+      expect(gridStep(z)).toBeLessThan(32)
+    }
   })
 })
 

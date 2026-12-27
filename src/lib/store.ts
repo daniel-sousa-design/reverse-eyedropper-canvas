@@ -94,3 +94,6 @@ export const saveCamera = (id: string, c: Camera) => {
     // Losing the view position is harmless.
   }
 }
+
+export const loadGrid = () => localStorage.getItem('rec:grid') !== 'off'
+export const saveGrid = (on: boolean) => localStorage.setItem('rec:grid', on ? 'on' : 'off')

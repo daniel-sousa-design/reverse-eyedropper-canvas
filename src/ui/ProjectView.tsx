@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { House, Minus, Plus } from 'lucide-react'
+import { Grip, House, Minus, Plus } from 'lucide-react'
 import { Canvas } from './Canvas'
-import { Picker } from './Picker'
+import { Bar, type Open } from './Bar'
 import { Results, fitIn } from './Results'
-import { fit, slotsAbove, slotsAround, toWorld, zoomAt } from '../lib/geometry'
+import { fit, slotsIn, toWorld, zoomAt } from '../lib/geometry'
 import { PIN_SIZE, readPasted } from '../lib/paste'
 import { findImages, type Match } from '../lib/search'
 import { SOURCES, availableSources, sourceName } from '../lib/sources'
-import { loadCamera, saveCamera, type ProjectStore } from '../lib/store'
+import { loadCamera, loadGrid, saveCamera, saveGrid, type ProjectStore } from '../lib/store'
 import type { Camera, Found, Item, PickerState, Project, SourceId } from '../lib/types'
 
 const EMPTY: (Match | null)[] = Array(6).fill(null)
-const TOP = 60
+const TOP = 64
 const isTyping = (t: EventTarget | null) => !!(t as Element | null)?.closest?.('input, textarea')
 
 type Props = { project: Project; store: ProjectStore; onHome: () => void; toast: (text: string) => void }
@@ -99,21 +99,12 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
     return () => removeEventListener('resize', size)
   }, [])
 
-  // The picker window.
-  const [minimized, setMinimized] = useState(false)
-  const [at, setAt] = useState<{ x: number; y: number } | null>(null)
-  const [size, setSize] = useState({ w: 240, h: 470 })
-  const onSize = useCallback((w: number, h: number) => setSize({ w, h }), [])
-  const rect = useMemo(() => {
-    if (minimized) return { x: (view.w - size.w) / 2, y: view.h - size.h - 14, ...size }
-    const x = at?.x ?? (view.w - size.w) / 2
-    const y = at?.y ?? Math.max(TOP, (view.h - size.h) / 2)
-    return { x: Math.min(Math.max(x, 8), view.w - size.w - 8), y: Math.min(Math.max(y, 8), Math.max(8, view.h - size.h - 8)), ...size }
-  }, [at, minimized, size, view])
-  const slots = useMemo(() => {
-    const area = { x: 14, y: TOP, w: view.w - 28, h: view.h - TOP - 12 }
-    return minimized ? slotsAbove(rect, area) : slotsAround(rect, area)
-  }, [rect, view, minimized])
+  // The bar at the bottom, and the space it leaves for images.
+  const [open, setOpen] = useState<Open>(null)
+  const [dock, setDock] = useState(48)
+  const slots = useMemo(() => slotsIn({ x: 14, y: TOP, w: view.w - 28, h: Math.max(240, view.h - TOP - dock - 34) }), [view, dock])
+  const [grid, setGrid] = useState(loadGrid)
+  useEffect(() => saveGrid(grid), [grid])
 
   // Searching.
   const [available, setAvailable] = useState<SourceId[]>(SOURCES.filter((s) => !s.needsKey).map((s) => s.id))
@@ -215,7 +206,7 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
     const down = (e: PointerEvent) => {
       move(e)
       // Clicking anything that isn't the canvas or another result lets go of the image.
-      if (!(e.target as Element).closest?.('.surface, .pick')) setCarry(null)
+      if (!(e.target as Element).closest?.('.surface')) setCarry(null)
     }
     addEventListener('pointermove', move)
     addEventListener('pointerdown', down, true)
@@ -297,7 +288,7 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
       e.preventDefault()
       fn()
     }
-    if (e.key === 'Escape') return run(() => (carry ? setCarry(null) : selected.size ? setSelected(new Set()) : clear()))
+    if (e.key === 'Escape') return run(() => (carry ? setCarry(null) : open ? setOpen(null) : selected.size ? setSelected(new Set()) : clear()))
     if (e.key === 'Delete' || e.key === 'Backspace') return run(remove)
     if (cmd && key === 'z') return run(() => (e.shiftKey ? travel(future, past) : travel(past, future)))
     if (cmd && key === 'a') return run(() => setSelected(new Set(items.map((i) => i.id))))
@@ -339,16 +330,16 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
       }}
     >
       <Canvas
-        items={items} selected={selected} camera={camera} carrying={!!carry}
-        onCamera={setCamera} onSelect={setSelected} onCommit={commit} onPlace={place} onDelete={remove} onPinHeight={setPinHeight}
+        items={items} selected={selected} camera={camera} carrying={!!carry} grid={grid} veiled={!carry && matches.some(Boolean)}
+        onCamera={setCamera} onSelect={setSelected} onCommit={commit} onPlace={place} onTap={() => setOpen(null)} onDelete={remove} onPinHeight={setPinHeight}
         onLike={(i) => search({ ...i, id: i.foundId ?? i.id, source: i.source as SourceId })}
       >
         <Results
-          center={minimized ? null : rect.x + rect.w / 2} slots={slots} matches={matches} busy={busy} hex={picker.hex} carrying={carry?.match.id}
+          slots={slots} matches={matches} busy={busy} hex={picker.hex} carrying={carry?.match.id}
           onPick={(match, s, e) => {
-            if (carry?.match.id === match.id) return setCarry(null)
             pointer.current = { x: e.clientX || pointer.current.x, y: e.clientY || pointer.current.y }
             setSelected(new Set())
+            setOpen(null)
             setCarry({ match, ...s })
           }}
           onLike={(m) => search(m, m)}
@@ -357,17 +348,10 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
             setMatches((l) => l.map((x) => (x?.id === m.id ? null : x)))
           }}
         />
-        {!started && !items.length && !minimized && (
-          <p className="hint" style={{ left: rect.x + rect.w / 2, top: rect.y + rect.h + 18 }}>Pick a color, or drag this window and drop it anywhere.</p>
-        )}
-        <Picker
-          state={picker} available={available} busy={busy} minimized={minimized} rect={rect}
-          onChange={(c: Partial<PickerState>) => setPicker((s) => ({ ...s, ...c }))}
-          onSettle={settle} onMove={(x, y) => setAt({ x, y })} onLift={clear} onLand={settle} onSize={onSize}
-          onMinimize={(m) => {
-            clear()
-            setMinimized(m)
-          }}
+        {!started && !items.length && <p className="hint">Pick a color below to see six images that match it.</p>}
+        <Bar
+          state={picker} available={available} busy={busy} showing={busy || matches.some(Boolean)} open={open} onOpen={setOpen}
+          onChange={(c: Partial<PickerState>) => setPicker((s) => ({ ...s, ...c }))} onSettle={settle} onClear={clear} onHeight={setDock}
         />
         {carry && (
           <div ref={ghost} className="ghost" style={{ width: carry.w, height: carry.h, transform: `translate(${pointer.current.x}px, ${pointer.current.y}px) translate(-50%, -50%)` }}>
@@ -387,6 +371,10 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
         <small className={saved}>{status}</small>
       </div>
       <div className="panel top right">
+        <button className={`icon ${grid ? 'lit' : ''}`} title={grid ? 'Hide the dotted grid' : 'Show the dotted grid'} aria-label="Dotted grid" aria-pressed={grid} onClick={() => setGrid(!grid)}>
+          <Grip size={15} />
+        </button>
+        <span className="rule" />
         <button className="icon" aria-label="Zoom out" onClick={() => zoomTo(camera.z / 1.25)}><Minus size={14} /></button>
         <button className="zoom" title="Show everything (Shift 1)" onClick={showAll}>{Math.round(camera.z * 100)}%</button>
         <button className="icon" aria-label="Zoom in" onClick={() => zoomTo(camera.z * 1.25)}><Plus size={14} /></button>

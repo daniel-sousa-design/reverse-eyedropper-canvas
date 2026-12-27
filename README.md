@@ -10,19 +10,19 @@ The idea comes from **[Reverse Eyedropper](https://jakeweber.net/reverse-eyedrop
 
 ## How to use it
 
-1. Choose a color, or drag the picker and drop it anywhere. Six images appear around it.
+1. Choose a color in the bar at the bottom. The color square opens a picker for the exact shade. Six images appear in the middle of the canvas.
 2. Click an image to pick it up, then click the canvas to place it. Press Esc to let go.
 3. Hover an image for **More like this one**, which keeps it and replaces the other five.
-4. Add words such as *packaging* or *logotype* to narrow the search, and choose which sources to use.
+4. Open **Filters** to choose sources, and to add tags such as *packaging* or *logotype*.
 
-Pinterest and Google Images don't allow their results inside other apps. Their links open a search for your color and words. Paste a pin link or an image address onto the canvas to add it.
+Pinterest and Google Images don't allow their results inside other apps. Their links in Filters open a search for your color and tags. Paste a pin link or an image address onto the canvas to add it.
 
 | Key | Action |
 | --- | --- |
-| Scroll, or hold Space and drag | Move around |
-| Ctrl or Cmd + scroll, or pinch | Zoom |
+| Click and drag | Move around |
+| Scroll, or pinch | Zoom |
 | Shift 1 | Show everything |
-| Shift click, or drag a box | Select several |
+| Shift click, or Shift and drag | Select several |
 | Corner handles | Resize |
 | Delete | Delete |
 | Ctrl or Cmd + Z, Shift to redo | Undo |
@@ -44,6 +44,10 @@ Projects hold links, positions and sizes, never copies of images. If an image is
 | Europeana, Openverse, Pexels | Free key. Each one shows up in the app once its key is saved |
 
 The keys are secrets of the `images` function in Supabase: `EUROPEANA_KEY`, `PEXELS_KEY`, `OPENVERSE_CLIENT_ID` and `OPENVERSE_CLIENT_SECRET`.
+
+## Branches
+
+Work happens on `dev`, and every push to it publishes the live app. `main` is empty for now.
 
 ## Run it yourself
 

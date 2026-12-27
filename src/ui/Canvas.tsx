@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as PE, type ReactNode } from 'react'
 import { ArrowUpRight, Sparkles, Trash2 } from 'lucide-react'
-import { bounds, overlaps, resize, toWorld, zoomAt, type Corner } from '../lib/geometry'
+import { bounds, gridStep, overlaps, resize, toWorld, zoomAt, type Corner } from '../lib/geometry'
 import { sourceName } from '../lib/sources'
 import { PIN_SIZE, pinFrame } from '../lib/paste'
 import type { Camera, Item } from '../lib/types'
@@ -10,6 +10,11 @@ type Props = {
   selected: Set<string>
   camera: Camera
   carrying: boolean
+  grid: boolean
+  /** Fades the canvas a little while images are on offer in front of it. */
+  veiled: boolean
+  /** A click on the empty canvas. */
+  onTap: () => void
   onCamera: (update: (c: Camera) => Camera) => void
   onSelect: (ids: Set<string>) => void
   onCommit: (items: Item[]) => void
@@ -91,18 +96,16 @@ export function Canvas(p: Props) {
     }
   }, [])
 
-  // Scroll pans and pinch zooms, like Figma. It needs a non-passive listener.
+  // Scrolling zooms towards the cursor. It needs a non-passive listener.
   useEffect(() => {
     const el = root.current!
     const wheel = (e: WheelEvent) => {
-      if ((e.target as Element).closest('.menu')) return
+      if ((e.target as Element).closest('.pop')) return
       e.preventDefault()
-      const unit = e.deltaMode === 1 ? 16 : 1
-      if (e.ctrlKey || e.metaKey) onCamera((c) => zoomAt(c, e.clientX, e.clientY, c.z * Math.exp(-Math.max(-60, Math.min(60, e.deltaY * unit)) * 0.01)))
-      else {
-        const [dx, dy] = e.shiftKey && !e.deltaX ? [e.deltaY, 0] : [e.deltaX, e.deltaY]
-        onCamera((c) => ({ ...c, x: c.x - dx * unit, y: c.y - dy * unit }))
-      }
+      const delta = (e.deltaY || e.deltaX) * (e.deltaMode === 1 ? 16 : 1)
+      // A pinch on a trackpad arrives as many small steps with Ctrl held.
+      const speed = e.ctrlKey ? 0.01 : 0.002
+      onCamera((c) => zoomAt(c, e.clientX, e.clientY, c.z * Math.exp(-Math.max(-120, Math.min(120, delta)) * speed)))
     }
     el.addEventListener('wheel', wheel, { passive: false })
     return () => el.removeEventListener('wheel', wheel)
@@ -182,9 +185,12 @@ export function Canvas(p: Props) {
     if (e.button !== 0) return
     const { clientX: x0, clientY: y0 } = e
     if (carrying) return pan(e, () => p.onPlace(x0, y0))
-    if (e.pointerType === 'touch') return pan(e, () => p.onSelect(new Set()))
-    const before = e.shiftKey ? selected : new Set<string>()
-    if (!e.shiftKey) p.onSelect(new Set())
+    if (!e.shiftKey)
+      return pan(e, () => {
+        p.onSelect(new Set())
+        p.onTap()
+      })
+    const before = selected
     gesture(
       e,
       (dx, dy) => {
@@ -267,7 +273,10 @@ export function Canvas(p: Props) {
         }
       }}
     >
-      <div className="surface" onPointerDown={onBackground}>
+      <div
+        className={`surface ${p.grid ? 'dots' : ''}`} onPointerDown={onBackground}
+        style={p.grid ? { backgroundSize: `${gridStep(camera.z)}px ${gridStep(camera.z)}px`, backgroundPosition: `${camera.x}px ${camera.y}px` } : undefined}
+      >
         <div className="world" style={{ transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.z})` }}>
           {shown.map((i) => (
             <div key={i.id} className={`item ${i.kind}`} style={{ left: i.x, top: i.y, width: i.w, height: i.h }} onPointerDown={(e) => onItem(e, i)}>
@@ -302,7 +311,7 @@ export function Canvas(p: Props) {
         )}
         {marquee && <div className="marquee" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }} />}
       </div>
-      {box && !draft && !marquee && !carrying && (
+      {box && !draft && !marquee && !carrying && !panning && !p.veiled && (
         <div
           className="panel actions"
           style={{ left: (box.x + box.w / 2) * camera.z + camera.x, top: toolbarTop > 62 ? toolbarTop : Math.min(innerHeight - 100, (box.y + box.h) * camera.z + camera.y + 46) }}
@@ -316,6 +325,7 @@ export function Canvas(p: Props) {
           <button className="icon" title="Delete" aria-label="Delete" onClick={p.onDelete}><Trash2 size={14} /></button>
         </div>
       )}
+      {p.veiled && <div className="veil" />}
       {p.children}
     </div>
   )
