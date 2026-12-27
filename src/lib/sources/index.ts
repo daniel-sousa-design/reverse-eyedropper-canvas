@@ -20,9 +20,12 @@ export const CHIPS = ['image', 'illustration', 'logotype', 'packaging', 'poster'
 
 /** Public Are.na channels that stand in for its search, which is a paid feature. */
 export const CHANNELS: Record<string, string[]> = {
-  packaging: ['packaging-ht9cipj2lqm'],
-  poster: ['graphic-design-poster', 'poster-inspiration-1519680639'],
+  illustration: ['illustration-xuyckaxtgdo', 'illustration-fzgvxuvph-0', 'illustration-vfekxh09jby', 'illustration-cqtgw-lkmte'],
+  logotype: ['branding-logotype-ko5kriuvzle', 'graphic-logos-qmmqa1jwfm', 'b-02-wordmarks-logos', 'logo-yoasg7alytg'],
+  packaging: ['packaging-ht9cipj2lqm', 'packaging-cfvkhoiclz8', 'packaging-product-design', 'packaging-axv4oxxkaqk'],
+  poster: ['graphic-design-poster', 'poster-inspiration-1519680639', 'design-graficos'],
   typography: ['typography-6b70w6gphk4', 'type-type-3tmqm4ublj4'],
+  editorial: ['vs-editorial-spread', 'prnt-editorial-book-spread', 'editorial-uwzg0hx78um', 'book-layout-design'],
   '': ['design-graficos', 'real-graphic-design', 'packaging-ht9cipj2lqm', 'graphic-design-poster'],
 }
 

@@ -3,7 +3,7 @@ import { House, Minus, Plus } from 'lucide-react'
 import { Canvas } from './Canvas'
 import { Picker } from './Picker'
 import { Results, fitIn } from './Results'
-import { fit, slotsAround, toWorld, zoomAt } from '../lib/geometry'
+import { fit, slotsAbove, slotsAround, toWorld, zoomAt } from '../lib/geometry'
 import { PIN_SIZE, readPasted } from '../lib/paste'
 import { findImages, type Match } from '../lib/search'
 import { SOURCES, availableSources, sourceName } from '../lib/sources'
@@ -110,7 +110,10 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
     const y = at?.y ?? Math.max(TOP, (view.h - size.h) / 2)
     return { x: Math.min(Math.max(x, 8), view.w - size.w - 8), y: Math.min(Math.max(y, 8), Math.max(8, view.h - size.h - 8)), ...size }
   }, [at, minimized, size, view])
-  const slots = useMemo(() => slotsAround(rect, { x: 14, y: TOP, w: view.w - 28, h: view.h - TOP - 12 }), [rect, view])
+  const slots = useMemo(() => {
+    const area = { x: 14, y: TOP, w: view.w - 28, h: view.h - TOP - 12 }
+    return minimized ? slotsAbove(rect, area) : slotsAround(rect, area)
+  }, [rect, view, minimized])
 
   // Searching.
   const [available, setAvailable] = useState<SourceId[]>(SOURCES.filter((s) => !s.needsKey).map((s) => s.id))
@@ -338,7 +341,7 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
         onLike={(i) => search({ ...i, id: i.foundId ?? i.id, source: i.source as SourceId })}
       >
         <Results
-          center={rect.x + rect.w / 2} slots={slots} matches={matches} busy={busy} hex={picker.hex} carrying={carry?.match.id}
+          center={minimized ? null : rect.x + rect.w / 2} slots={slots} matches={matches} busy={busy} hex={picker.hex} carrying={carry?.match.id}
           onPick={(match, s, e) => {
             if (carry?.match.id === match.id) return setCarry(null)
             pointer.current = { x: e.clientX || pointer.current.x, y: e.clientY || pointer.current.y }

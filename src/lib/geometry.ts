@@ -31,6 +31,19 @@ export const overlaps = (a: Rect, b: Rect, gap = 0) =>
 
 export type Corner = 'nw' | 'ne' | 'sw' | 'se'
 
+/** Six places above the minimized bar: one row, or two when the screen is narrow. */
+export function slotsAbove(bar: Rect, area: Rect, gap = 18): Rect[] {
+  const perRow = area.w >= 6 * 150 + 5 * gap ? 6 : 3
+  const w = Math.min(216, (area.w - (perRow - 1) * gap) / perRow)
+  const left = bar.x + bar.w / 2 - (perRow * w + (perRow - 1) * gap) / 2
+  return Array.from({ length: 6 }, (_, i) => ({
+    x: left + (i % perRow) * (w + gap),
+    y: bar.y - gap - (6 / perRow - Math.floor(i / perRow)) * (w + gap) + gap,
+    w,
+    h: w,
+  }))
+}
+
 /** Scales a selection from one corner. Proportions always stay the same. */
 export function resize(items: Item[], corner: Corner, dx: number, dy: number): Item[] {
   const b = bounds(items)!

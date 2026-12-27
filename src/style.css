@@ -123,6 +123,7 @@ small { font-size: 11px; color: var(--soft); }
 .slot { position: absolute; margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .slot.end { align-items: flex-end; }
 .slot.start { align-items: flex-start; }
+.slot.low { justify-content: flex-end; }
 figure.slot { animation: arrive 0.28s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
 @keyframes arrive { from { opacity: 0; scale: 0.94; } }
 .shot { position: relative; pointer-events: auto; flex: none; box-shadow: var(--lift); background: #fff; }
@@ -136,7 +137,7 @@ figure.slot { animation: arrive 0.28s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
 @media (hover: none) { .corner, .like { opacity: 1; } }
 figcaption { pointer-events: auto; height: 32px; padding-top: 4px; line-height: 14px; }
 figcaption a { display: flex; align-items: center; gap: 2px; text-decoration: none; }
-figcaption a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+figcaption a span, figcaption small span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 figcaption svg { flex: none; }
 figcaption small { font-size: 10px; }
 .wait i { width: 28px; height: 28px; border-radius: 50%; animation: pulse 1.1s ease-in-out infinite alternate; }
@@ -157,7 +158,7 @@ figcaption small { font-size: 10px; }
 .strays { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 10px 10px 14px; margin-bottom: 24px; border-radius: 9px; background: var(--field); }
 .strays button, .primary { height: 32px; padding: 0 12px; border-radius: 7px; background: var(--ink); color: #fff; font-weight: 550; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 28px 20px; flex: 1; align-content: start; }
-.card { min-width: 0; text-align: left; display: block; }
+.card { min-width: 0; text-align: left; display: block; align-self: start; }
 .preview { position: relative; display: block; width: 100%; aspect-ratio: 8 / 5; border-radius: 9px; overflow: hidden; background: #fff; box-shadow: inset 0 0 0 1px var(--line); }
 .preview img, .preview b { position: absolute; }
 .preview b { background: var(--field); color: var(--soft); font-weight: 450; font-size: 10px; display: grid; place-items: center; }
@@ -172,8 +173,8 @@ figcaption small { font-size: 10px; }
 .meta input { width: 100%; height: 20px; border: 0; padding: 0; outline: none; box-shadow: 0 1px 0 var(--select); font-weight: 550; }
 .name { display: block; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .meta small { display: flex; align-items: center; gap: 3px; }
+.meta small i:last-of-type { margin-right: 3px; }
 .meta small i { width: 8px; height: 8px; border-radius: 2px; box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.2); }
-.meta small i + i { margin-left: 0; }
 .more { position: absolute; right: 0; top: 10px; }
 .more .menu { left: auto; right: 0; width: 140px; font-size: 12px; }
 .home > footer { padding: 48px 0 28px; color: var(--soft); font-size: 12px; line-height: 18px; }

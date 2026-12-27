@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { colorName, hexToRgb, hsvToRgb, normalizeHex, rgbToHex, rgbToHsv, rgbToLab } from '../src/lib/color'
 import { coverage, signatureOf, similarity } from '../src/lib/match'
-import { fit, overlaps, resize, slotsAround, toWorld, zoomAt } from '../src/lib/geometry'
+import { fit, overlaps, resize, slotsAbove, slotsAround, toWorld, zoomAt } from '../src/lib/geometry'
 import { pickMixed, wordsFrom } from '../src/lib/search'
 import { articQuery, channelSlug, readable } from '../src/lib/sources'
 import { readPasted } from '../src/lib/paste'
@@ -38,7 +38,7 @@ describe('matching', () => {
   })
   it('counts close shades but not different colors', () => {
     expect(coverage(picture(['#E87E25', 100]), '#F0862B')).toBeGreaterThan(0.9)
-    for (const other of ['#2062D8', '#7A4A24', '#E02020', '#FCFCFC']) expect(coverage(picture([other, 100]), '#F0862B')).toBeLessThan(0.1)
+    for (const other of ['#2062D8', '#F7EFD8', '#7A4A24', '#E02020', '#FCFCFC']) expect(coverage(picture([other, 100]), '#F0862B')).toBeLessThan(0.1)
   })
   it('finds pictures with the same palette', () => {
     const a = picture(['#F0862B', 50], ['#152A5C', 50])
@@ -72,6 +72,11 @@ describe('canvas', () => {
     const c = fit([item(0, 0, 4000, 100), item(0, 3000, 10, 10)], 1000, 800)
     expect(c.x).toBeGreaterThanOrEqual(0)
     expect(4000 * c.z + c.x).toBeLessThanOrEqual(1000)
+  })
+  it.each([[1440, 900], [700, 900]])('puts six places above the bar on a %i by %i screen', (w, h) => {
+    const s = slotsAbove({ x: (w - 400) / 2, y: h - 62, w: 400, h: 48 }, { x: 14, y: 60, w: w - 28, h: h - 72 })
+    expect(s.every((r) => r.x >= 13.9 && r.x + r.w <= w - 13.9 && r.y >= 60 && r.y + r.h <= h - 62)).toBe(true)
+    expect(s.some((a, i) => s.slice(i + 1).some((b) => overlaps(a, b)))).toBe(false)
   })
   it.each([[600, 240], [20, 60], [1180, 480], [480, 840, 480, 52], [600, 60]])('finds six free places with the picker at %i,%i', (x, y, w = 240, h = 400) => {
     const p = { x, y, w, h }

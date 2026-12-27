@@ -56,7 +56,7 @@ export function pickMixed<T extends { source: SourceId; score: number }>(list: T
   const used: Partial<Record<SourceId, number>> = {}
   while (out.length < n && left.length) {
     let best = 0
-    const value = (m: T) => m.score - 0.07 * (used[m.source] ?? 0) - (m.source === 'archive' ? 0.08 : 0)
+    const value = (m: T) => m.score * (1 - 0.06 * (used[m.source] ?? 0)) * (m.source === 'archive' ? 0.85 : 1)
     for (let i = 1; i < left.length; i++) if (value(left[i]) > value(left[best])) best = i
     const [m] = left.splice(best, 1)
     used[m.source] = (used[m.source] ?? 0) + 1

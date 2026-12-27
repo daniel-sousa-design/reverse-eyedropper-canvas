@@ -1,10 +1,11 @@
-import { distance, hexToRgb, rgbToLab, type Lab } from './color'
+import { hexToRgb, rgbToLab, type Lab } from './color'
 
 /** What we keep about an image after reading its pixels once. */
 export type Signature = { pixels: Lab[]; histogram: Map<number, number> }
 
-const FULL = 0.07 // up to this distance a pixel counts completely
-const NONE = 0.19 // from this distance on it doesn't count at all
+const FULL = 0.06 // up to this distance a pixel counts completely
+const NONE = 0.16 // from this distance on it doesn't count at all
+const TINT = 1.4 // a different tint is more noticeable than a lighter or darker shade
 
 const bin = ([l, a, b]: Lab) =>
   Math.min(4, Math.floor(l * 5)) * 100 + Math.round((a + 0.4) / 0.08) * 10 + Math.round((b + 0.4) / 0.08)
@@ -29,7 +30,7 @@ export function coverage(sig: Signature, hex: string): number {
   const target = rgbToLab(hexToRgb(hex))
   let sum = 0
   for (const p of sig.pixels) {
-    const d = distance(p, target)
+    const d = Math.hypot(p[0] - target[0], TINT * (p[1] - target[1]), TINT * (p[2] - target[2]))
     sum += d <= FULL ? 1 : d >= NONE ? 0 : (NONE - d) / (NONE - FULL)
   }
   return sig.pixels.length ? sum / sig.pixels.length : 0
