@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { colorName, hexToRgb, hsvToRgb, labToHex, normalizeHex, rgbToHex, rgbToHsv, rgbToLab } from '../src/lib/color'
 import { coverage, signatureFrom, signatureOf, similarity } from '../src/lib/match'
-import { archIn, openCard, clampCamera, clampView, fit, freeSpot, gridStep, inside, limitsFor, overlaps, resize, toWorld, zoomAt } from '../src/lib/geometry'
+import { archIn, openCard, clampCamera, clampView, fit, freeSpot, gridStep, inside, limitsFor, overlaps, resize, swipe, toWorld, zoomAt } from '../src/lib/geometry'
 import { fileOf, pickMixed, wordsFrom } from '../src/lib/search'
 import { articQuery, channelSlug, flickrPage, hasAll, mainColors, readable, widerPreview, wikiWords } from '../src/lib/sources'
 import { flickrSearch, linkTitle, readPasted } from '../src/lib/paste'
@@ -242,4 +242,24 @@ it('keeps link cards to two of six when there is enough else', () => {
   const list = [...Array(6)].flatMap(() => [{ source: 'brandnew' as const, score: 1 }, { source: 'arena' as const, score: 0.8 }])
   expect(pickMixed(list, 6).filter((m) => m.source === 'brandnew')).toHaveLength(2)
   expect(pickMixed(list.filter((m) => m.source === 'brandnew'), 6)).toHaveLength(6)
+})
+
+it('moves one image per sideways swipe', () => {
+  const run = (list: [number, number][]) => {
+    let state = { sum: 0, last: 0, time: -1000, done: false }
+    return list.reduce((n, [dx, t]) => {
+      const r = swipe(state, dx, t)
+      state = r.state
+      return n + r.step
+    }, 0)
+  }
+  // One swipe with a long tail.
+  const tail = [8, 30, 60, 50, 40, 30, 20, 12, 7, 4, 2, 1].map((dx, i): [number, number] => [dx, i * 16])
+  expect(run(tail)).toBe(1)
+  // A second swipe before the first has died down, then one the other way.
+  expect(run([...tail.slice(0, 9), [40, 150], [60, 166]])).toBe(2)
+  expect(run([...tail, [-20, 200], [-40, 216]])).toBe(0)
+  // Separate notches of a mouse wheel.
+  expect(run([[100, 0], [100, 150], [100, 300]])).toBe(3)
+  expect(run([[3, 0], [4, 16]])).toBe(0)
 })

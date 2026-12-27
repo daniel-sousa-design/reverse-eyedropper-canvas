@@ -216,6 +216,7 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
   // While searching, the arch holds a place for each image to come. Afterwards it closes up.
   const cards = busy ? matches : matches.filter(Boolean)
   const count = cards.length
+  const row = matches.filter((m) => m !== null)
   const places = useMemo(() => archIn(count, view, TOP, view.h - dock - 34), [count, view, dock])
 
   // Dragging a card onto the canvas.
@@ -491,9 +492,9 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
           </div>
         )}
       </Canvas>
-      {viewing && (
+      {viewing && row.length > 0 && (
         <Viewer
-          key={viewing.match.id} match={viewing.match} hex={picker.hex} view={view} from={viewing.from} onClose={() => setViewing(null)}
+          matches={row} match={viewing.match} onShow={(match) => setViewing((v) => v && { ...v, match })} hex={picker.hex} view={view} from={viewing.from} onClose={() => setViewing(null)}
           onLike={() => {
             setViewing(null)
             search(viewing.match, viewing.match)
@@ -503,7 +504,9 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
             place(viewing.match)
           }}
           onRemove={() => {
-            setViewing(null)
+            const i = row.findIndex((m) => m.id === viewing.match.id)
+            const next = row[i + 1] ?? row[i - 1]
+            setViewing(next ? { ...viewing, match: next } : null)
             dismiss(viewing.match)
           }}
         />

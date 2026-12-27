@@ -22,6 +22,8 @@ Flickr's own search is paid, so the app shows the openly licensed Flickr photos 
 | Click and drag | Move around |
 | Scroll, or pinch | Zoom |
 | Drag the frame in the map, bottom left | Move across the whole canvas |
+| Click a result | Open it large, with the others at the sides |
+| Left and right arrows, sideways scroll, or a click on a side image | Move between results in the large view |
 | Shift 1 | Show everything |
 | Shift click, or Shift and drag | Select several |
 | Corner handles | Resize |

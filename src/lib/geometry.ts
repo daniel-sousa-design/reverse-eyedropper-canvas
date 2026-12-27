@@ -143,6 +143,21 @@ export function clampView(c: Camera, box: Rect, view: { w: number; h: number }):
   return { x: axis(c.x, box.x, box.w, view.w), y: axis(c.y, box.y, box.h, view.h), z: c.z }
 }
 
+export type Swipe = { sum: number; last: number; time: number; done: boolean }
+
+/**
+ * Turns sideways scrolling into steps of one image. A trackpad keeps sending movement
+ * after the fingers lift, so one swipe is one step until it goes quiet or speeds up again.
+ */
+export function swipe(s: Swipe, dx: number, time: number): { state: Swipe; step: -1 | 0 | 1 } {
+  const size = Math.abs(dx)
+  const fresh = time - s.time > 90 || (s.sum && Math.sign(dx) !== Math.sign(s.sum)) || (s.done && size > s.last * 1.5 + 8)
+  const sum = fresh ? dx : s.sum + dx
+  const done = !fresh && s.done
+  const go = !done && Math.abs(sum) >= 40
+  return { state: { sum, last: size, time, done: done || go }, step: go ? (sum > 0 ? 1 : -1) : 0 }
+}
+
 /** Spacing of the dotted grid on screen. It doubles or halves so the dots never crowd or thin out. */
 export function gridStep(z: number, base = 24): number {
   let step = base * z
