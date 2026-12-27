@@ -15,7 +15,7 @@ The idea comes from **[Reverse Eyedropper](https://jakeweber.net/reverse-eyedrop
 3. Click a card to see it large. Scroll to zoom, and drag to move around. **More like this one** keeps it and replaces the other five.
 4. Open **Filters** to choose sources and narrow the search. Images fit *any* of the tags you turn on, such as *packaging* or *poster*, and you can write your own tags too. They must have *all* of your keywords, such as *burger*.
 
-Flickr's own search is paid, so the app shows the openly licensed Flickr photos on Wikimedia Commons. Pinterest and Google Images don't allow their results inside other apps. The links in Filters open those sites, Behance and a few design magazines with a search for your color, tags and keywords. Paste a pin link or an image address onto the canvas to add it.
+Flickr's own search is paid, so the app shows the openly licensed Flickr photos on Wikimedia Commons. Pinterest and Google Images don't allow their results inside other apps. The links in Filters open those sites with a search for your color, tags and keywords. To add an image from anywhere else, right-click the canvas, use the plus button or paste a link. An image address shows the image, a pin shows Pinterest's own card, and any other page becomes a card with its link.
 
 | Key | Action |
 | --- | --- |

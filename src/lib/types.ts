@@ -17,7 +17,8 @@ export type Item = {
   id: string
   /** The id in the source, so the same image isn't offered twice. */
   foundId?: string
-  kind: 'image' | 'pin'
+  /** A link is a card without a picture, for pages and images that can't be shown here. */
+  kind: 'image' | 'pin' | 'link'
   x: number
   y: number
   w: number

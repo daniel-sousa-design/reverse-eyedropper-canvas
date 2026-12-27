@@ -2,10 +2,11 @@ import { useEffect, useRef, useState, type PointerEvent as PE } from 'react'
 import { ArrowUpRight, Check, Pipette, Plus, RefreshCw, SlidersHorizontal, X } from 'lucide-react'
 import { colorName, hexToRgb, hsvToRgb, inkOn, normalizeHex, rgbToHex, rgbToHsv, type HSV } from '../lib/color'
 import { CHIPS, SOURCES, channelSlug } from '../lib/sources'
-import { behanceSearch, flickrSearch, googleSearch, magazineSearches, pinterestSearch } from '../lib/paste'
+import { AddLink } from './AddLink'
+import { flickrSearch, googleSearch, pinterestSearch } from '../lib/paste'
 import type { PickerState, SourceId } from '../lib/types'
 
-export type Open = 'color' | 'filters' | null
+export type Open = 'color' | 'filters' | 'link' | null
 
 type Props = {
   state: PickerState
@@ -19,6 +20,8 @@ type Props = {
   /** The color or the filters are settled, so it's time to search. */
   onSettle: () => void
   onClear: () => void
+  /** Adds an image by its link, or says why it can't. */
+  onAddLink: (link: string) => string | null
   /** Height of the bar with whatever is open above it. */
   onHeight: (h: number) => void
 }
@@ -251,17 +254,6 @@ export function Bar(p: Props) {
               <a href={googleSearch(phrase)} target="_blank" rel="noreferrer" title={`Search Google Images for “${phrase}”, then paste an image link here`}>
                 Google Images <ArrowUpRight size={12} />
               </a>
-              <a href={behanceSearch(state.hex, terms.join(' '))} target="_blank" rel="noreferrer" title="Search Behance for this exact color, then paste an image link here">
-                Behance <ArrowUpRight size={12} />
-              </a>
-            </div>
-            <div className="outside">
-              <span>Design magazines, in a new tab</span>
-              {magazineSearches(state.hex, state.chips, state.words).map((m) => (
-                <a key={m.name} href={m.url} target="_blank" rel="noreferrer" title={`Search ${m.name}, then paste an image link here`}>
-                  {m.name} <ArrowUpRight size={12} />
-                </a>
-              ))}
             </div>
           </section>
           <section aria-labelledby="tags">
@@ -335,24 +327,35 @@ export function Bar(p: Props) {
           </section>
         </div>
       )}
-      <div className="panel bar" role="toolbar" aria-label="Color search">
+      {open === 'link' && (
+        <div className="panel pop" role="dialog" aria-label="Add an image from a link"><AddLink onAdd={p.onAddLink} /></div>
+      )}
+      <div className="row">
+        <div className="panel bar" role="toolbar" aria-label="Color search">
+          <button
+            className="well" style={{ background: state.hex }} title="Choose the exact color" aria-label="Choose the exact color"
+            aria-expanded={open === 'color'} onClick={() => flip('color')}
+          />
+          {hexField}
+          {hueBar}
+          {eyedropper}
+          <span className="rule" />
+          <button className={`filter ${open === 'filters' ? 'down' : ''}`} aria-expanded={open === 'filters'} onClick={() => flip('filters')}>
+            <SlidersHorizontal size={14} /> <span>Filters</span> {count > 0 && <b>{count}</b>}
+          </button>
+          <button className="go" style={{ background: state.hex, color: inkOn(state.hex) }} title="Show 6 images" onClick={p.onSettle}>
+            <RefreshCw size={13} className={p.busy ? 'spin' : ''} /> <span>{p.showing ? 'Refresh' : 'Show images'}</span>
+          </button>
+          {p.showing && (
+            <button className="icon" title="Hide these images (Esc)" aria-label="Hide these images" onClick={p.onClear}><X size={15} /></button>
+          )}
+        </div>
         <button
-          className="well" style={{ background: state.hex }} title="Choose the exact color" aria-label="Choose the exact color"
-          aria-expanded={open === 'color'} onClick={() => flip('color')}
-        />
-        {hexField}
-        {hueBar}
-        {eyedropper}
-        <span className="rule" />
-        <button className={`filter ${open === 'filters' ? 'down' : ''}`} aria-expanded={open === 'filters'} onClick={() => flip('filters')}>
-          <SlidersHorizontal size={14} /> <span>Filters</span> {count > 0 && <b>{count}</b>}
+          className={`panel plus ${open === 'link' ? 'down' : ''}`} title="Add an image from a link" aria-label="Add an image from a link"
+          aria-expanded={open === 'link'} onClick={() => flip('link')}
+        >
+          <Plus size={17} />
         </button>
-        <button className="go" style={{ background: state.hex, color: inkOn(state.hex) }} title="Show 6 images" onClick={p.onSettle}>
-          <RefreshCw size={13} className={p.busy ? 'spin' : ''} /> <span>{p.showing ? 'Refresh' : 'Show images'}</span>
-        </button>
-        {p.showing && (
-          <button className="icon" title="Hide these images (Esc)" aria-label="Hide these images" onClick={p.onClear}><X size={15} /></button>
-        )}
       </div>
     </div>
   )

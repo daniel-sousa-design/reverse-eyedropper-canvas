@@ -12,7 +12,7 @@ function Preview({ project }: { project: Project }) {
     <div className="preview">
       {list.map((i) => {
         const box = { left: `${((i.x * c.z + c.x) / 320) * 100}%`, top: `${((i.y * c.z + c.y) / 200) * 100}%`, width: `${((i.w * c.z) / 320) * 100}%`, height: `${((i.h * c.z) / 200) * 100}%` }
-        return i.kind === 'pin' ? <b key={i.id} style={box}>Pin</b> : <img key={i.id} src={i.thumb} alt="" loading="lazy" style={box} onError={(e) => (e.currentTarget.style.visibility = 'hidden')} />
+        return i.kind !== 'image' ? <b key={i.id} style={box}>{i.kind === 'pin' ? 'Pin' : 'Link'}</b> : <img key={i.id} src={i.thumb} alt="" loading="lazy" style={box} onError={(e) => (e.currentTarget.style.visibility = 'hidden')} />
       })}
     </div>
   )

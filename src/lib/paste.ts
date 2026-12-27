@@ -2,6 +2,7 @@ import { colorName, hexToRgb, rgbToLab } from './color'
 import type { Item } from './types'
 
 export const PIN_SIZE = { w: 345, h: 520 }
+export const LINK_SIZE = { w: 240, h: 104 }
 
 export type Pasted =
   | { kind: 'pin'; pinId: string; url: string }
@@ -12,8 +13,10 @@ export type Pasted =
 /** Works out what a pasted link is. Pins are shown with Pinterest's own embed. */
 export function readPasted(raw: string): Pasted {
   let url: URL
+  const text = raw.trim()
   try {
-    url = new URL(raw.trim())
+    // Addresses are often copied without the https:// in front.
+    url = new URL(/^[\w-]+(\.[\w-]+)+\/\S*$/.test(text) ? `https://${text}` : text)
   } catch {
     return { kind: 'nothing' }
   }
@@ -25,6 +28,23 @@ export function readPasted(raw: string): Pasted {
   }
   return { kind: 'image', url: url.href }
 }
+
+const site = (url: string) => new URL(url).hostname.replace(/^www\./, '')
+
+/** A name for a link, from the last readable part of its address. */
+export function linkTitle(url: string): string {
+  let path = new URL(url).pathname
+  try {
+    path = decodeURIComponent(path)
+  } catch {
+    // A stray % leaves the address as it is.
+  }
+  const last = path.split('/').filter(Boolean).pop() ?? ''
+  const words = last.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[-_+]+/g, ' ').trim()
+  if (!/\p{L}{3}/u.test(words)) return site(url)
+  return (words[0].toUpperCase() + words.slice(1)).slice(0, 80)
+}
+export const linkSite = site
 
 /**
  * Pinterest's own pin widget, in a frame that can't touch the rest of the app.
@@ -52,23 +72,4 @@ export function flickrSearch(hex: string, words: string) {
   }
   const code = FLICKR_COLORS.reduce((best, c) => (far(c[0]) < far(best[0]) ? c : best))[1]
   return `https://www.flickr.com/search/?${new URLSearchParams({ text: words || colorName(hex), color_codes: code })}`
-}
-
-/** Behance filters by the exact color. */
-export const behanceSearch = (hex: string, words: string) =>
-  `https://www.behance.net/search/projects${words ? `/${encodeURIComponent(words)}` : ''}?color_hex=${hex.slice(1)}&color_range=20`
-
-/**
- * Design magazines. Their articles belong to them, so the app only opens their own search.
- * All of them look for every word at once, so one tag is enough next to the keywords.
- */
-export function magazineSearches(hex: string, tags: string[], keywords: string[]) {
-  const words = [...tags.slice(0, 1), ...keywords].join(' ')
-  const colored = encodeURIComponent(`${colorName(hex)} ${words}`.trim())
-  return [
-    { name: 'The Brand Identity', url: `https://the-brandidentity.com/search?q=${colored}` },
-    // Its articles rarely name colors, so a color would hide most of them.
-    { name: 'It’s Nice That', url: `https://www.itsnicethat.com/search?terms=${encodeURIComponent(words || colorName(hex))}` },
-    { name: 'Brand New', url: `https://www.underconsideration.com/brandnew/?s=${colored}` },
-  ]
 }

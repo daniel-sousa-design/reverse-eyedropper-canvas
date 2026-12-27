@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as PE } from 'react'
 import { Grip, House, Minus, Plus } from 'lucide-react'
 import { Canvas } from './Canvas'
+import { AddLink } from './AddLink'
 import { Bar, type Open } from './Bar'
 import { Minimap } from './Minimap'
 import { Results, fitIn } from './Results'
 import { Viewer } from './Viewer'
 import { archIn, clampCamera, fit, inside, limitsFor, toWorld, zoomAt } from '../lib/geometry'
-import { PIN_SIZE, readPasted } from '../lib/paste'
+import { LINK_SIZE, PIN_SIZE, linkTitle, readPasted } from '../lib/paste'
 import { findImages, type Match } from '../lib/search'
 import { SOURCES, availableSources, sourceName } from '../lib/sources'
 import { loadCamera, loadGrid, saveCamera, saveGrid, type ProjectStore } from '../lib/store'
@@ -111,6 +112,10 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
   // The bar at the bottom, and the space it leaves for images.
   const [open, setOpen] = useState<Open>(null)
   const [dock, setDock] = useState(48)
+  /** Where a right-click asked to add an image. */
+  const [spot, setSpot] = useState<{ x: number; y: number } | null>(null)
+  /** The project was closed, so a link that is still loading has nowhere to go. */
+  const left = useRef(false)
   const narrow = view.w < 780
   const [grid, setGrid] = useState(loadGrid)
   useEffect(() => saveGrid(grid), [grid])
@@ -283,44 +288,77 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
     setMatches((l) => l.map((x) => (x?.id === m.id ? null : x)))
   }
 
+  /** Adds a link at this point of the screen. Returns what's wrong with it, if anything. */
   const addLink = useCallback(
-    (raw: string) => {
+    (raw: string, at: { x: number; y: number }): string | null => {
       const link = readPasted(raw)
-      if (link.kind === 'nothing') return
-      if (link.kind === 'short-pin') return toast('Open that pin first, then copy its full address from the browser.')
-      const add = (w: number, h: number, more: Partial<Item>) => {
-        setCamera((c) => {
-          const p = toWorld(c, pointer.current.x, pointer.current.y)
-          const item = { id: crypto.randomUUID(), kind: 'image', x: p.x - w / 2, y: p.y - h / 2, w, h, credit: '', pageUrl: link.url, thumb: link.url, full: link.url, source: 'link', ...more } as Item
-          queueMicrotask(() => {
-            if (now.current.some((i) => i.id === item.id)) return
-            commit([...now.current, ...inside([item], limits)])
-            setSelected(new Set([item.id]))
-          })
-          return c
-        })
+      if (link.kind === 'nothing') return 'That isn’t a link this can add. Copy the full address, starting with https.'
+      if (link.kind === 'short-pin') return 'Open that pin first, then copy its full address from the browser.'
+      const { camera } = latest.current
+      // Taken now, because the canvas may move while the image loads.
+      const p = toWorld(camera, at.x, at.y)
+      const add = (size: { w: number; h: number }, more: Pick<Item, 'kind' | 'title'> & Partial<Item>) => {
+        const w = size.w / camera.z
+        const h = size.h / camera.z
+        const item: Item = { id: crypto.randomUUID(), x: p.x - w / 2, y: p.y - h / 2, w, h, credit: '', pageUrl: link.url, thumb: '', full: '', source: 'link', ...more }
+        commit([...now.current, ...inside([item], limits)])
+        setSelected(new Set([item.id]))
       }
-      if (link.kind === 'pin') return add(PIN_SIZE.w * 0.75, PIN_SIZE.h * 0.75, { kind: 'pin', title: 'Pin', thumb: '', full: '', source: 'pinterest' })
+      if (link.kind === 'pin') {
+        add({ w: PIN_SIZE.w * 0.75, h: PIN_SIZE.h * 0.75 }, { kind: 'pin', title: 'Pin', source: 'pinterest' })
+        return null
+      }
+      const title = linkTitle(link.url)
       const img = new Image()
-      img.onload = () => {
-        const s = fitIn({ w: img.naturalWidth, h: img.naturalHeight }, 280, 280)
-        add(s.w, s.h, { title: decodeURIComponent(new URL(link.url).pathname.split('/').pop() || 'Image').slice(0, 80) })
+      const finish = (found: boolean) => {
+        clearTimeout(limit)
+        img.onload = img.onerror = null
+        if (left.current) return
+        if (found) add(fitIn({ w: img.naturalWidth, h: img.naturalHeight }, PLACED, PLACED), { kind: 'image', title, thumb: link.url, full: link.url })
+        else add(LINK_SIZE, { kind: 'link', title })
       }
-      img.onerror = () => toast('That link is a page, not an image. Right-click an image there and copy its address.')
+      const limit = window.setTimeout(() => finish(false), 12000)
+      // An SVG without a size of its own reports none.
+      img.onload = () => finish(img.naturalWidth > 0 && img.naturalHeight > 0)
+      img.onerror = () => finish(false)
       img.src = link.url
+      return null
     },
-    [commit, limits, setCamera, toast],
+    [commit, limits],
+  )
+  useEffect(() => {
+    left.current = false
+    return () => {
+      left.current = true
+    }
+  }, [])
+  const takeLink = useCallback(
+    (raw: string) => {
+      const problem = addLink(raw, pointer.current)
+      // Pasting ordinary text does nothing, as it always has.
+      if (problem && /^https?:/.test(raw.trim())) toast(problem)
+    },
+    [addLink, toast],
   )
   useEffect(() => {
     const paste = (e: ClipboardEvent) => {
       if (isTyping(e.target)) return
       const text = e.clipboardData?.getData('text/plain') ?? ''
-      if (text) addLink(text)
+      if (text) takeLink(text)
       else if (e.clipboardData?.files.length) toast('Paste a link instead. Projects keep links, not image files.')
     }
     addEventListener('paste', paste)
     return () => removeEventListener('paste', paste)
-  }, [addLink, toast])
+  }, [takeLink, toast])
+
+  // The right-click form closes with a click elsewhere, or Esc.
+  const menu = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!spot) return
+    const away = (e: PointerEvent) => !menu.current?.contains(e.target as Node) && setSpot(null)
+    addEventListener('pointerdown', away, true)
+    return () => removeEventListener('pointerdown', away, true)
+  }, [spot])
 
   // Not a change the person made, so it isn't an undo step.
   const setPinHeight = useCallback((id: string, h: number) => setItems((l) => l.map((i) => (i.id === id ? { ...i, h } : i))), [])
@@ -334,6 +372,10 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
   const showAll = () => setCamera(fit(items, view.w, view.h))
 
   const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && (spot || open === 'link')) {
+      setSpot(null)
+      return setOpen(null)
+    }
     if (isTyping(e.target)) return e.key === 'Escape' ? (e.target as HTMLElement).blur() : undefined
     const cmd = e.metaKey || e.ctrlKey
     const key = e.key.toLowerCase()
@@ -382,12 +424,17 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
       onDrop={(e) => {
         e.preventDefault()
         pointer.current = { x: e.clientX, y: e.clientY }
-        addLink(e.dataTransfer.getData('text/uri-list').split('\n')[0] || e.dataTransfer.getData('text/plain'))
+        takeLink(e.dataTransfer.getData('text/uri-list').split('\n')[0] || e.dataTransfer.getData('text/plain'))
       }}
     >
       <Canvas
         items={items} selected={selected} camera={camera} limits={limits} carrying={!!carry} grid={grid}
-        onCamera={setCamera} onSelect={setSelected} onCommit={commit} onTap={() => setOpen(null)} onDelete={remove} onPinHeight={setPinHeight}
+        onCamera={setCamera} onSelect={setSelected} onCommit={commit} onTap={() => setOpen(null)}
+        onMenu={(x, y) => {
+          setOpen(null)
+          setSpot({ x, y })
+        }}
+        onDelete={remove} onPinHeight={setPinHeight}
         onLike={(i) => search({ ...i, id: i.foundId ?? i.id, source: i.source as SourceId })}
       >
         <Results
@@ -398,7 +445,26 @@ export function ProjectView({ project, store, onHome, toast }: Props) {
         <Bar
           state={picker} available={available} busy={busy} showing={busy || matches.some(Boolean)} open={open} onOpen={setOpen}
           onChange={(c: Partial<PickerState>) => setPicker((s) => ({ ...s, ...c }))} onSettle={settle} onClear={clear} onHeight={setDock}
+          onAddLink={(link) => {
+            const problem = addLink(link, { x: view.w / 2, y: (TOP + view.h - dock) / 2 })
+            if (!problem) setOpen(null)
+            return problem
+          }}
         />
+        {spot && (
+          <div
+            ref={menu} className="panel pop spot-menu" role="dialog" aria-label="Add an image from a link" key={`${spot.x} ${spot.y}`}
+            style={{ left: Math.max(12, Math.min(spot.x, view.w - 312)), top: Math.max(12, Math.min(spot.y, view.h - 144)) }}
+          >
+            <AddLink
+              onAdd={(link) => {
+                const problem = addLink(link, spot)
+                if (!problem) setSpot(null)
+                return problem
+              }}
+            />
+          </div>
+        )}
         {carry && (
           <div ref={ghost} className="ghost" style={{ width: carry.w, height: carry.h, transform: `translate(${pointer.current.x}px, ${pointer.current.y}px) translate(-50%, -50%)` }}>
             <img src={carry.match.thumb} crossOrigin="anonymous" alt="" />

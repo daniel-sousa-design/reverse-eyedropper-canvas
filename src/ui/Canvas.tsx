@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as
 import { ArrowUpRight, Sparkles, Trash2 } from 'lucide-react'
 import { bounds, gridStep, inside, overlaps, resize, toWorld, zoomAt, type Corner } from '../lib/geometry'
 import { sourceName } from '../lib/sources'
-import { PIN_SIZE, pinFrame } from '../lib/paste'
+import { LINK_SIZE, PIN_SIZE, linkSite, pinFrame } from '../lib/paste'
 import type { Camera, Item, Rect } from '../lib/types'
 
 type Props = {
@@ -16,6 +16,8 @@ type Props = {
   grid: boolean
   /** A click on the empty canvas. */
   onTap: () => void
+  /** A right-click on the empty canvas. */
+  onMenu: (x: number, y: number) => void
   onCamera: (update: (c: Camera) => Camera) => void
   onSelect: (ids: Set<string>) => void
   onCommit: (items: Item[]) => void
@@ -62,6 +64,16 @@ function Pin({ item, onHeight }: { item: Item; onHeight: (id: string, h: number)
       ref={ref} srcDoc={doc} title={item.title} tabIndex={-1} scrolling="no" sandbox="allow-scripts"
       style={{ height: (h * PIN_SIZE.w) / w, transform: `scale(${w / PIN_SIZE.w})` }}
     />
+  )
+}
+
+/** Stands in for a picture that can only be seen on its own site. */
+function LinkCard({ item }: { item: Item }) {
+  return (
+    <div className="link-card" style={{ width: LINK_SIZE.w, height: (item.h * LINK_SIZE.w) / item.w, transform: `scale(${item.w / LINK_SIZE.w})` }}>
+      <strong>{item.title}</strong>
+      <span>{linkSite(item.pageUrl)} <ArrowUpRight size={13} /></span>
+    </div>
   )
 }
 
@@ -182,7 +194,8 @@ export function Canvas(p: Props) {
   const onBackground = (e: PE) => {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
     if (e.button === 1 || space) return pan(e)
-    if (e.button !== 0) return
+    // On a Mac, a click with Ctrl held is a right-click.
+    if (e.button !== 0 || e.ctrlKey) return
     const { clientX: x0, clientY: y0 } = e
     if (!e.shiftKey)
       return pan(e, () => {
@@ -283,17 +296,28 @@ export function Canvas(p: Props) {
         }
       }}
     >
-      <div className="surface" onPointerDown={onBackground}>
+      <div
+        className="surface" onPointerDown={onBackground}
+        onContextMenu={(e) => {
+          // On an image, the browser's own menu can still copy or save it.
+          if ((e.target as Element).closest('.item')) return
+          e.preventDefault()
+          // A long press on a touch screen lands here too, in the middle of a drag.
+          if ((e.nativeEvent as PointerEvent).pointerType !== 'touch') p.onMenu(e.clientX, e.clientY)
+        }}
+      >
         <div className={`sheet ${p.grid ? 'dots' : ''}`} style={sheetStyle} />
         <div className="world" style={{ transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.z})` }}>
           {shown.map((i) => (
             <div key={i.id} className={`item ${i.kind}`} style={{ left: i.x, top: i.y, width: i.w, height: i.h }} onPointerDown={(e) => onItem(e, i)}>
               {i.kind === 'pin' ? (
                 <Pin item={i} onHeight={p.onPinHeight} />
+              ) : i.kind === 'link' ? (
+                <LinkCard item={i} />
               ) : (
                 <Picture item={i} zoom={camera.z} />
               )}
-              {i.w * camera.z > 84 && (
+              {i.kind !== 'link' && i.w * camera.z > 84 && (
                 <div className="caption" style={{ transform: `scale(${1 / camera.z})`, width: i.w * camera.z, marginTop: 6 / camera.z }}>
                   <a href={i.pageUrl} target="_blank" rel="noreferrer" onPointerDown={(e) => !space && e.stopPropagation()} title={`Open on ${sourceName(i.source)}`}>
                     {i.title}
@@ -328,7 +352,7 @@ export function Canvas(p: Props) {
             <button onClick={() => p.onLike(only)}><Sparkles size={13} /> More like this one</button>
           )}
           {only && (
-            <a href={only.pageUrl} target="_blank" rel="noreferrer"><ArrowUpRight size={14} /> Open source</a>
+            <a href={only.pageUrl} target="_blank" rel="noreferrer"><ArrowUpRight size={14} /> {only.kind === 'link' ? 'Open link' : 'Open source'}</a>
           )}
           <button className="icon" title="Delete" aria-label="Delete" onClick={p.onDelete}><Trash2 size={14} /></button>
         </div>

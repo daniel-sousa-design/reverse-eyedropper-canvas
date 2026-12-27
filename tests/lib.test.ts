@@ -4,7 +4,7 @@ import { coverage, signatureOf, similarity } from '../src/lib/match'
 import { archIn, openCard, clampCamera, clampView, fit, gridStep, inside, limitsFor, overlaps, resize, toWorld, zoomAt } from '../src/lib/geometry'
 import { fileOf, pickMixed, wordsFrom } from '../src/lib/search'
 import { articQuery, channelSlug, flickrPage, hasAll, readable, widerPreview, wikiWords } from '../src/lib/sources'
-import { behanceSearch, flickrSearch, magazineSearches, readPasted } from '../src/lib/paste'
+import { flickrSearch, linkTitle, readPasted } from '../src/lib/paste'
 import type { Item } from '../src/lib/types'
 
 const picture = (...parts: [string, number][]) =>
@@ -207,11 +207,13 @@ it('tells pictures apart by their address', () => {
   expect(fileOf('https://a.supabase.co/images?archive=one')).not.toBe(fileOf('https://a.supabase.co/images?archive=two'))
 })
 
-it('opens other sites with the color and words', () => {
-  expect(behanceSearch('#F0862B', 'food truck')).toBe('https://www.behance.net/search/projects/food%20truck?color_hex=F0862B&color_range=20')
-  expect(behanceSearch('#F0862B', '')).toContain('/projects?color_hex=')
-  const urls = magazineSearches('#F0862B', ['poster', 'logotype'], ['burger']).map((m) => m.url)
-  expect(urls[0]).toContain('q=orange%20poster%20burger')
-  expect(urls[1]).toContain('terms=poster%20burger')
-  expect(magazineSearches('#F0862B', [], [])[1].url).toContain('terms=orange')
+it('names a link by its address', () => {
+  expect(linkTitle('https://the-brandidentity.com/project/burger-as-a-cultural-icon')).toBe('Burger as a cultural icon')
+  expect(linkTitle('https://m.itsnicethat.com/original_images/Calma__Chicha.jpg?class=w640')).toBe('Calma Chicha')
+  expect(linkTitle('https://www.example.com/')).toBe('example.com')
+  expect(linkTitle('https://example.com/p/100%/8123')).toBe('example.com')
+})
+it('takes an address without https', () => {
+  expect(readPasted('example.com/a.jpg')).toEqual({ kind: 'image', url: 'https://example.com/a.jpg' })
+  expect(readPasted('and/or this').kind).toBe('nothing')
 })
