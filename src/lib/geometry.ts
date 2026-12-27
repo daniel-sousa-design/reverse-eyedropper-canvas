@@ -85,24 +85,33 @@ export function resize(items: Item[], corner: Corner, dx: number, dy: number, li
 export type Place = Rect & { turn: number }
 
 /**
- * Up to six cards in an arch that stands on `floor`, across about 60% of the screen.
- * On a narrow screen the arch uses all of the width and the cards overlap more.
+ * Up to six square cards in an arch that stands on `floor`, with space between them.
+ * It takes about 60% of the screen, or all of the width when the screen is narrow.
  */
 export function archIn(count: number, view: { w: number; h: number }, ceiling: number, floor: number): Place[] {
   const TURN = 13
-  const lean = Math.sin((TURN * Math.PI) / 180)
-  const span = view.w < 780 ? view.w - 36 : view.w * 0.6
-  let w = Math.max((span / 6) * 1.18, Math.min(104, span * 0.28))
-  const drop = (width: number) => (((span - width) / 2 / lean) * (1 - Math.cos((TURN * Math.PI) / 180)) + (width / 2) * lean)
-  const h = Math.max(72, Math.min(w * 1.32, floor - ceiling - drop(w)))
-  w = h / 1.32
-  const radius = (span - w) / 2 / lean
-  const top = floor - drop(w) - h
+  const edge = (TURN * Math.PI) / 180
+  const narrow = view.w < 780
+  const span = narrow ? view.w - 36 : view.w * 0.6
+  const drop = (side: number) => ((span - side) / 2) * Math.tan(edge / 2) + (side / 2) * Math.sin(edge)
+  const wanted = Math.min(120, (span / 6) * (narrow ? 0.8 : 0.68))
+  const side = Math.max(36, Math.min(wanted, floor - ceiling - drop(wanted)))
+  const radius = (span - side) / 2 / Math.sin(edge)
+  const top = floor - drop(side) - side
   return Array.from({ length: count }, (_, i) => {
     const turn = ((i - (count - 1) / 2) / 2.5) * TURN
     const angle = (turn * Math.PI) / 180
-    return { x: view.w / 2 + radius * Math.sin(angle) - w / 2, y: top + radius * (1 - Math.cos(angle)), w, h, turn }
+    return { x: view.w / 2 + radius * Math.sin(angle) - side / 2, y: top + radius * (1 - Math.cos(angle)), w: side, h: side, turn }
   })
+}
+
+/** A card's size under the cursor: 10% larger, and the whole picture instead of a square cut from it. */
+export function openCard(m: { w: number; h: number }, side: number) {
+  const ratio = (m.w || 1) / (m.h || 1)
+  const long = Math.min(Math.max(ratio, 1 / ratio), 2.4 / 1.1)
+  // Very long pictures keep their proportions and get a shorter side instead.
+  const w = ratio >= 1 ? side * 1.1 * long : (side * 1.1 * long) * ratio
+  return { w, h: w / ratio }
 }
 
 /** Keeps an enlarged image on screen. `box` is where it sits at 100%, which is also the smallest it gets. */

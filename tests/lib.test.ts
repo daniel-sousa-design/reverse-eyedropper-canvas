@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { colorName, hexToRgb, hsvToRgb, normalizeHex, rgbToHex, rgbToHsv, rgbToLab } from '../src/lib/color'
 import { coverage, signatureOf, similarity } from '../src/lib/match'
-import { archIn, clampCamera, clampView, fit, gridStep, inside, limitsFor, overlaps, resize, toWorld, zoomAt } from '../src/lib/geometry'
+import { archIn, openCard, clampCamera, clampView, fit, gridStep, inside, limitsFor, overlaps, resize, toWorld, zoomAt } from '../src/lib/geometry'
 import { pickMixed, wordsFrom } from '../src/lib/search'
 import { articQuery, channelSlug, flickrPage, hasAll, readable, widerPreview, wikiWords } from '../src/lib/sources'
 import { flickrSearch, readPasted } from '../src/lib/paste'
@@ -88,7 +88,18 @@ describe('canvas', () => {
     expect(cards[2].y).toBeLessThan(cards[1].y)
     expect(cards[1].y).toBeLessThan(cards[0].y)
     expect(cards.every((c) => c.y >= 63.9 && c.y + c.h <= h - 90)).toBe(true)
+    for (let i = 1; i < 6; i++) expect(Math.hypot(cards[i].x - cards[i - 1].x, cards[i].y - cards[i - 1].y)).toBeGreaterThan(cards[i].w * 1.1)
+    expect(cards[0].w).toBe(cards[0].h)
     expect(archIn(1, { w, h }, 64, h - 90)[0]).toMatchObject({ turn: 0 })
+  })
+  it('opens a card 10% larger in its own proportions', () => {
+    expect(openCard({ w: 300, h: 300 }, 100).w).toBeCloseTo(110)
+    const tall = openCard({ w: 200, h: 300 }, 100)
+    expect(tall.w).toBeCloseTo(110)
+    expect(tall.h).toBeCloseTo(165)
+    const long = openCard({ w: 1000, h: 100 }, 100)
+    expect(long.w).toBeCloseTo(240)
+    expect(long.w / long.h).toBeCloseTo(10)
   })
   it('keeps an enlarged image on screen', () => {
     const view = { w: 1000, h: 800 }

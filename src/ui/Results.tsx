@@ -1,7 +1,7 @@
 import type { CSSProperties, PointerEvent as PE } from 'react'
 import { sourceName } from '../lib/sources'
 import type { Match } from '../lib/search'
-import type { Place } from '../lib/geometry'
+import { openCard, type Place } from '../lib/geometry'
 
 /** The largest size that fits a space without changing proportions. */
 export function fitIn(m: { w: number; h: number }, w: number, h: number) {
@@ -20,7 +20,7 @@ type Props = {
   onOpen: (m: Match, from: DOMRect) => void
 }
 
-/** Leans a card towards the cursor, while its picture slides the other way. */
+/** Leans a card towards the cursor. */
 function lean(e: PE<HTMLElement>) {
   if (e.pointerType !== 'mouse') return
   const el = e.currentTarget
@@ -42,16 +42,16 @@ export function Results({ places, matches, hex, carrying, onGrab, onOpen }: Prop
         const m = matches[i]
         const style = { left: p.x, top: p.y, width: p.w, height: p.h, rotate: `${p.turn}deg`, zIndex: i } as CSSProperties
         if (!m) return <div key={i} className="card wait" style={{ ...style, '--tint': hex } as CSSProperties} />
+        const whole = openCard(m, p.w)
         const label = `${m.title}, ${Math.round(m.cover * 100)}% match, ${sourceName(m.source)}`
         return (
           <button
-            key={m.id} className={`card ${carrying === m.id ? 'lifted' : ''}`} style={style} title={label} aria-label={`Open ${label}`}
+            key={m.id} className={`card ${carrying === m.id ? 'lifted' : ''}`} title={label} aria-label={`Open ${label}`}
+            style={{ ...style, '--w': `${whole.w}px`, '--h': `${whole.h}px` } as CSSProperties}
             onPointerDown={(e) => onGrab(m, e)} onPointerMove={lean} onPointerLeave={settle}
-            onClick={(e) => onOpen(m, e.currentTarget.getBoundingClientRect())}
+            onClick={(e) => onOpen(m, e.currentTarget.firstElementChild!.getBoundingClientRect())}
           >
-            <span className="tilt">
-              <span className="crop"><img src={m.thumb} crossOrigin="anonymous" alt="" draggable={false} /></span>
-            </span>
+            <img src={m.thumb} crossOrigin="anonymous" alt="" draggable={false} />
           </button>
         )
       })}

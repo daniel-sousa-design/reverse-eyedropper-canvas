@@ -145,20 +145,16 @@ small { font-size: 11px; color: var(--soft); }
 
 /* The six images on offer, as an arch of cards */
 .arch { position: absolute; inset: 0; pointer-events: none; }
-.card { position: absolute; pointer-events: auto; cursor: grab; touch-action: none; border-radius: 12px; transition: left 0.25s, top 0.25s, width 0.25s, height 0.25s, rotate 0.25s, opacity 0.15s; animation: deal 0.4s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; }
+.arch .card { position: absolute; pointer-events: auto; cursor: grab; touch-action: none; transition: left 0.25s, top 0.25s, rotate 0.25s, opacity 0.15s; animation: deal 0.4s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; }
 @keyframes deal { from { opacity: 0; translate: 0 60px; } }
-.card:hover, .card:focus-visible { z-index: 10 !important; }
-.tilt { display: block; width: 100%; height: 100%; padding: 5px; border-radius: inherit; background: #fff; box-shadow: var(--lift); transition: transform 0.14s ease-out, box-shadow 0.14s; }
-.crop { position: relative; display: block; width: 100%; height: 100%; border-radius: 8px; overflow: hidden; }
-.crop img { display: block; width: 100%; height: 100%; object-fit: cover; scale: 1.12; transition: transform 0.14s ease-out; }
-.crop::after { content: ''; position: absolute; inset: 0; opacity: 0; transition: opacity 0.14s; background: radial-gradient(circle at calc(50% + var(--x, 0) * 50%) calc(50% + var(--y, 0) * 50%), rgb(255 255 255 / 0.35), transparent 60%); }
+.arch .card:hover, .arch .card:focus-visible { z-index: 10 !important; }
+/* The picture stands on the card's lower edge, so it opens away from the bar. */
+.arch .card img { position: absolute; left: 50%; bottom: 0; translate: -50% 0; width: 100%; height: 100%; object-fit: cover; border-radius: 6px; box-shadow: 0 1px 5px rgb(0 0 0 / 0.16); transition: width 0.18s ease-out, height 0.18s ease-out, transform 0.14s ease-out; }
+.arch .card:focus-visible img { width: var(--w); height: var(--h); }
 @media (hover: hover) {
-  .card:hover .tilt { transform: perspective(600px) rotateX(calc(var(--y, 0) * -11deg)) rotateY(calc(var(--x, 0) * 11deg)) scale(1.05); box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.2), 0 14px 34px rgb(0 0 0 / 0.24); }
-  .card:hover .crop img { transform: translate(calc(var(--x, 0) * -5%), calc(var(--y, 0) * -5%)); }
-  .card:hover .crop::after { opacity: 1; }
+  .arch .card:hover img { width: var(--w); height: var(--h); transform: perspective(500px) rotateX(calc(var(--y, 0) * -12deg)) rotateY(calc(var(--x, 0) * 12deg)); }
 }
-.card.wait { background: #fff; box-shadow: var(--lift); pointer-events: none; }
-.card.wait::after { content: ''; position: absolute; inset: 5px; border-radius: 8px; background: var(--tint); animation: pulse 1s ease-in-out infinite alternate; }
+.arch .card.wait { border-radius: 6px; background: var(--tint); pointer-events: none; animation: pulse 1s ease-in-out infinite alternate; }
 @keyframes pulse { from { opacity: 0.12; } to { opacity: 0.4; } }
 /* While a card is on its way to the canvas, the others step aside. */
 .aside .card { opacity: 0.25; pointer-events: none; }
